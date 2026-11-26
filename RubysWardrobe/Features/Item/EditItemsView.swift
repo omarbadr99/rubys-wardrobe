@@ -38,11 +38,13 @@ struct EditItemsView: View {
     var body: some View {
         VStack(spacing: 0) {
             TopBar {
-                EmptyView()
+                BarButton(title: mode == .edit ? "Cancel" : "Skip") { onClose() }
             } center: {
                 Caps(items.count > 1 ? "\(index + 1) / \(items.count)" : (mode == .edit ? "Edit" : "Details"), size: 10, weight: .semibold)
             } trailing: {
-                EmptyView()
+                if mode == .edit && onDelete != nil {
+                    BarButton(title: "Delete", color: Theme.coral) { confirmDelete = true }
+                }
             }
 
             TabView(selection: $index) {
@@ -57,8 +59,6 @@ struct EditItemsView: View {
             }
 
             StickyFooter {
-                Button(mode == .edit ? "Cancel" : "Skip") { onClose() }
-                    .buttonStyle(SharpButtonStyle(kind: .secondary))
                 Button("Done") {
                     apply()
                     onClose()
@@ -107,13 +107,6 @@ struct EditItemsView: View {
                         .tint(Theme.ink)
                 }
                 .frame(maxWidth: .infinity)
-                if mode == .edit && onDelete != nil {
-                    Button { confirmDelete = true } label: {
-                        HStack(spacing: 8) { Image(systemName: "trash").font(.system(size: 11)); Text("Delete piece") }
-                    }
-                    .buttonStyle(SharpButtonStyle(kind: .secondary))
-                    .padding(.top, 6)
-                }
             }
             .padding(.horizontal, Theme.gutter)
             .padding(.vertical, 10)
