@@ -19,7 +19,6 @@ struct EditItemsView: View {
     struct Draft {
         var category: Category = .top
         var brand: String = ""
-        var name: String = ""
         var isWishlist: Bool = false
     }
 
@@ -30,7 +29,7 @@ struct EditItemsView: View {
         self.onClose = onClose
         var initial: [UUID: Draft] = [:]
         for item in items {
-            initial[item.uid] = Draft(category: item.category, brand: item.brand, name: item.name, isWishlist: item.isWishlist)
+            initial[item.uid] = Draft(category: item.category, brand: item.brand, isWishlist: item.isWishlist)
         }
         _drafts = State(initialValue: initial)
     }
@@ -99,7 +98,6 @@ struct EditItemsView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 UnderlineField(label: "Brand", text: binding.brand, placeholder: "Zara")
-                UnderlineField(label: "Name", text: binding.name, placeholder: "Wide-leg jeans")
                 HStack(spacing: 12) {
                     Caps("Wishlist", size: 10, weight: .medium)
                     Toggle("Wishlist", isOn: binding.isWishlist)
@@ -119,7 +117,6 @@ struct EditItemsView: View {
             guard let d = drafts[item.uid] else { continue }
             item.category = d.category
             item.brand = d.brand.trimmingCharacters(in: .whitespaces)
-            item.name = d.name.trimmingCharacters(in: .whitespaces)
             item.isWishlist = d.isWishlist
         }
         try? context.save()

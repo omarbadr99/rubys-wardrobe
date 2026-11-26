@@ -16,6 +16,7 @@ final class Item {
     var colorG: Double = 0.5
     var colorB: Double = 0.5
     var brand: String = ""
+    /// No longer edited (pieces only have a brand). Kept so existing data loads.
     var name: String = ""
     var createdAt: Date = Date()
     var timesWorn: Int = 0
@@ -43,12 +44,11 @@ final class Item {
         set { colorR = newValue.r; colorG = newValue.g; colorB = newValue.b }
     }
 
-    /// True when the search text matches the brand, name or category.
+    /// True when the search text matches the brand or category.
     func matches(_ query: String) -> Bool {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
         guard !q.isEmpty else { return true }
         return brand.lowercased().contains(q)
-            || name.lowercased().contains(q)
             || category.plural.lowercased().contains(q)
     }
 }

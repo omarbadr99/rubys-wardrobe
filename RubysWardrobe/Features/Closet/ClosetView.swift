@@ -162,7 +162,7 @@ struct ClosetView: View {
     private var searchBar: some View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass").font(.system(size: 13, weight: .light)).foregroundStyle(Theme.muted)
-            TextField("Search brand or name", text: $query)
+            TextField("Search by brand", text: $query)
                 .font(.system(size: 13))
                 .focused($searchFocused)
                 .autocorrectionDisabled()

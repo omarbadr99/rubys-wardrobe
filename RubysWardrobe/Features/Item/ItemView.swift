@@ -1,7 +1,7 @@
 import SwiftData
 import SwiftUI
 
-/// One piece, in one screen: brand and name on top, the piece as large as it
+/// One piece, in one screen: brand on top, the piece as large as it
 /// can be, then worn details only once she has worn it.
 struct ItemView: View {
     @Bindable var item: Item
@@ -34,10 +34,9 @@ struct ItemView: View {
             }
             .foregroundStyle(Theme.ink)
 
-            if !item.brand.isEmpty || !item.name.isEmpty {
+            if !item.brand.isEmpty {
                 VStack(spacing: 5) {
-                    if !item.brand.isEmpty { Caps(item.brand, size: 9, color: Theme.muted) }
-                    if !item.name.isEmpty { Caps(item.name, size: 11, weight: .medium) }
+                    Caps(item.brand, size: 11, weight: .medium)
                 }
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, Theme.gutter)

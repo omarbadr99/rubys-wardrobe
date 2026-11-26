@@ -8,14 +8,14 @@ Native SwiftUI, iOS 17 or later, everything stored on the phone.
 
 ## What is in this build (phase 1)
 
-- **Closet:** a grid of pieces, category tabs, and search by brand or name.
+- **Closet:** a grid of pieces, category tabs, and search by brand.
   - The colour slider is built from her own colours. The selected colour shows as a tag you can clear.
   - **Filters** (the sliders icon in the search bar): colour, brand, and sort by newest or colour.
 - **Add pieces:** + then **Add pieces** opens Photos, where she can pick many at once.
   - Backgrounds are lifted on the phone.
   - The side basket sorts pieces into the closet or the wishlist: hold and drag, tap or drag to send one back, or use **+ All**.
-  - **Add details** sets the category, brand and name.
-- **Item:** brand and name, the piece full size, and the times worn once she has worn it.
+  - **Add details** sets the category, the brand and whether it is wishlist. The colour is detected automatically.
+- **Item:** the brand, the piece full size, and the times worn once she has worn it.
   - The pencil opens Edit: Cancel and Delete at the top (Delete asks first), Done at the bottom.
   - Wishlist pieces have **I bought it**.
 - **Not yet:** **New look**, **Start a new look** and **Style it** say the canvas is coming. The Looks tab is a placeholder.
