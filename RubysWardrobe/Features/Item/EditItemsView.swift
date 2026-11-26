@@ -158,7 +158,7 @@ struct DeleteConfirmSheet: View {
         VStack(spacing: 12) {
             Caps("Delete this piece?", size: 12, weight: .semibold)
                 .padding(.top, 28)
-            Text("It will be removed from your closet. This can't be undone.")
+            Text("It will be removed from your closet and from any looks it is in.")
                 .font(.system(size: 13))
                 .foregroundStyle(Theme.muted)
                 .multilineTextAlignment(.center)

@@ -28,6 +28,11 @@ final class PaletteBuilderTests: XCTestCase {
         XCTAssertTrue(PaletteBuilder.bucket(for: cognac).hasPrefix("h"))
     }
 
+    func testColourOrderPutsNeutralsFirstThenHues() {
+        let sorted = [denim, white, cognac, black].sorted(by: PaletteBuilder.colourOrder)
+        XCTAssertEqual(sorted, [black, white, cognac, denim])
+    }
+
     func testSliderPositionPicksNearestStop() {
         let stops = PaletteBuilder.build(from: [(UUID(), black), (UUID(), cognac), (UUID(), white)])
         XCTAssertEqual(PaletteBuilder.stop(at: 0, in: stops), stops.first)

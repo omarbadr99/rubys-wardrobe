@@ -6,7 +6,7 @@ struct PaletteSlider: View {
     let stops: [PaletteStop]
     @Binding var value: Double
     var onPick: (PaletteStop) -> Void
-    var onClose: () -> Void
+    var onClose: (() -> Void)? = nil
 
     private let knob: CGFloat = 24
 
@@ -40,11 +40,13 @@ struct PaletteSlider: View {
                 )
             }
             .frame(height: 30)
-            Button(action: onClose) {
-                Image(systemName: "xmark").font(.system(size: 12)).foregroundStyle(Theme.ink)
+            if let onClose {
+                Button(action: onClose) {
+                    Image(systemName: "xmark").font(.system(size: 12)).foregroundStyle(Theme.ink)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Close colours")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Close colours")
         }
         .padding(.horizontal, 20)
         .frame(height: 52)

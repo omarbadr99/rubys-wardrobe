@@ -39,6 +39,22 @@ enum PaletteBuilder {
         return "h\(family)-\(tone)"
     }
 
+    /// Order used when sorting the closet by colour: neutrals first, dark to
+    /// light, then colours around the hue wheel, dark to light within a hue.
+    static func colourOrder(_ a: RGB, _ b: RGB) -> Bool {
+        let ka = sortKey(a), kb = sortKey(b)
+        if ka.0 != kb.0 { return ka.0 < kb.0 }
+        if ka.1 != kb.1 { return ka.1 < kb.1 }
+        return ka.2 < kb.2
+    }
+
+    private static func sortKey(_ c: RGB) -> (Int, Int, Double) {
+        let key = bucket(for: c)
+        if key.hasPrefix("n") { return (0, 0, c.luminance) }
+        let family = Int((c.hsb.h * 12).rounded()) % 12
+        return (1, family, c.luminance)
+    }
+
     /// The stop nearest to a slider position between 0 and 1.
     static func stop(at position: Double, in stops: [PaletteStop]) -> PaletteStop? {
         guard !stops.isEmpty else { return nil }

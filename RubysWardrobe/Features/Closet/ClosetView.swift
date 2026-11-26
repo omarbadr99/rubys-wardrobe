@@ -12,6 +12,9 @@ struct ClosetView: View {
     @State private var showPalette = false
     @State private var sliderValue = 0.5
     @State private var colourFilter: PaletteStop?
+    @State private var brandFilter: Set<String> = []
+    @State private var sort: ClosetSort = .newest
+    @State private var showFilters = false
     @FocusState private var searchFocused: Bool
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 3)
@@ -30,18 +33,33 @@ struct ClosetView: View {
 
     // MARK: - Filtering
 
-    /// Pieces in the current tab that match the search text. The colour
-    /// slider is built from these, so it only offers colours in view.
+    /// Pieces in the current tab that match the search text and brands. The
+    /// colour slider is built from these, so it only offers colours in view.
     private var inView: [Item] {
         items.filter { item in
-            (category == nil || item.category == category) && item.matches(query)
+            (category == nil || item.category == category)
+                && item.matches(query)
+                && (brandFilter.isEmpty || brandFilter.contains(item.brand))
         }
     }
 
     private var shown: [Item] {
-        guard let colourFilter else { return inView }
-        return inView.filter { colourFilter.members.contains($0.uid) }
+        var list = inView
+        if let colourFilter { list = list.filter { colourFilter.members.contains($0.uid) } }
+        if sort == .colour { list.sort { PaletteBuilder.colourOrder($0.rgb, $1.rgb) } }
+        return list
     }
+
+    /// Her brands in the current tab, for the filter sheet.
+    private var brandsInTab: [String] {
+        let names = items
+            .filter { category == nil || $0.category == category }
+            .map { $0.brand.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        return Array(Set(names)).sorted()
+    }
+
+    private var filtersActive: Bool { !brandFilter.isEmpty || sort != .newest }
 
     private var palette: [PaletteStop] {
         PaletteBuilder.build(from: inView.map { ($0.uid, $0.rgb) })
@@ -57,7 +75,7 @@ struct ClosetView: View {
     private var content: some View {
         VStack(spacing: 0) {
             header
-            if searching || colourFilter != nil { searchBar }
+            if searching || colourFilter != nil || filtersActive { searchBar }
             ScrollView {
                 if shown.isEmpty {
                     emptyResults
@@ -86,6 +104,11 @@ struct ClosetView: View {
             }
         }
         .onChange(of: category) { _, _ in colourFilter = nil }
+        .sheet(isPresented: $showFilters) {
+            FilterSheet(palette: palette, brands: brandsInTab, colour: $colourFilter, brandFilter: $brandFilter, sort: $sort)
+                .presentationDetents([.medium, .large])
+                .presentationCornerRadius(16)
+        }
     }
 
     private var header: some View {
@@ -147,6 +170,18 @@ struct ClosetView: View {
             if let colourFilter {
                 ColourTag(color: colourFilter.color) { self.colourFilter = nil }
             }
+            Button { showFilters = true } label: {
+                Image(systemName: "slider.horizontal.3")
+                    .font(.system(size: 13, weight: .light))
+                    .foregroundStyle(Theme.ink)
+                    .overlay(alignment: .topTrailing) {
+                        if filtersActive {
+                            Circle().fill(Theme.ink).frame(width: 5, height: 5).offset(x: 3, y: -2)
+                        }
+                    }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Filters")
             if searching {
                 Button {
                     query = ""
