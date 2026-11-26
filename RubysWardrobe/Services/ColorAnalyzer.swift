@@ -12,7 +12,11 @@ enum ColorAnalyzer {
         let k = min(k, pixels.count)
         // Seed the centres spread across the pixels ordered by lightness.
         let sorted = pixels.sorted { $0.luminance < $1.luminance }
-        var centres = (0..<k).map { sorted[min(sorted.count - 1, ($0 * 2 + 1) * sorted.count / (2 * k))] }
+        var centres: [RGB] = []
+        for j in 0..<k {
+            let position: Int = (j * 2 + 1) * sorted.count / (2 * k)
+            centres.append(sorted[min(sorted.count - 1, position)])
+        }
         var assignment = [Int](repeating: 0, count: pixels.count)
         for _ in 0..<iterations {
             for (i, p) in pixels.enumerated() {
