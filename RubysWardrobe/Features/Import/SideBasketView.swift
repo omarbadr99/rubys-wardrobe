@@ -44,31 +44,35 @@ struct SideBasketView: View {
                 EmptyView()
             }
 
-            if showHint {
-                Caps("Hold a piece and drag it to the wishlist", size: 9, color: Theme.muted)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, Theme.gutter)
-                    .padding(.bottom, 10)
-                    .transition(.opacity)
-            }
-
             HStack(spacing: 0) {
-                ScrollView {
-                    LazyVGrid(columns: columns, spacing: 10) {
-                        ForEach(closet) { piece in
-                            Image(uiImage: piece.thumb)
-                                .resizable()
-                                .scaledToFit()
-                                .padding(4)
-                                .aspectRatio(1, contentMode: .fit)
-                                .opacity(drag?.piece.id == piece.id ? 0.18 : 1)
-                                .contentShape(Rectangle())
-                                .gesture(liftGesture(for: piece, from: .closet))
+                VStack(alignment: .leading, spacing: 0) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Caps("My closet  \(closet.count)", size: 10, weight: .semibold)
+                        if showHint {
+                            Caps("Hold a piece and drag it to your wishlist", size: 8, color: Theme.muted)
+                                .transition(.opacity)
                         }
                     }
                     .padding(.leading, 16)
-                    .padding(.trailing, 10)
-                    .padding(.bottom, 20)
+                    .padding(.top, 14)
+                    .padding(.bottom, 12)
+                    ScrollView {
+                        LazyVGrid(columns: columns, spacing: 10) {
+                            ForEach(closet) { piece in
+                                Image(uiImage: piece.thumb)
+                                    .resizable()
+                                    .scaledToFit()
+                                    .padding(4)
+                                    .aspectRatio(1, contentMode: .fit)
+                                    .opacity(drag?.piece.id == piece.id ? 0.18 : 1)
+                                    .contentShape(Rectangle())
+                                    .gesture(liftGesture(for: piece, from: .closet))
+                            }
+                        }
+                        .padding(.leading, 16)
+                        .padding(.trailing, 10)
+                        .padding(.bottom, 20)
+                    }
                 }
                 .overlay {
                     if drag?.from == .wishlist && !isOverBasket {
@@ -131,10 +135,10 @@ struct SideBasketView: View {
             .disabled(closet.isEmpty)
             .accessibilityLabel("Add all to wishlist")
 
-            Caps("Wishlist  \(wishlist.count)", size: 9, weight: .semibold)
+            Caps("My wishlist  \(wishlist.count)", size: 9, weight: .semibold)
                 .fixedSize()
                 .rotationEffect(.degrees(-90))
-                .frame(width: 20, height: 100)
+                .frame(width: 20, height: 130)
 
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 6) {

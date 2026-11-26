@@ -84,7 +84,7 @@ struct ItemView: View {
             HStack(spacing: 10) {
                 Button {
                     withAnimation { item.isWishlist = false }
-                    app.say("Moved into her closet")
+                    app.say("Moved into your closet")
                 } label: {
                     HStack(spacing: 8) { Image(systemName: "checkmark").font(.system(size: 11)); Text("I bought it") }
                 }

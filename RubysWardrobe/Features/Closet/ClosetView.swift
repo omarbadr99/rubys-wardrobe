@@ -218,7 +218,7 @@ struct EmptyClosetView: View {
             .foregroundStyle(Theme.line)
             .padding(.bottom, 10)
             Text("Your closet").font(Theme.display(34)).foregroundStyle(Theme.ink)
-            Text("Add her first pieces from Photos.")
+            Text("Add your first pieces from Photos.")
                 .font(.system(size: 13))
                 .foregroundStyle(Theme.muted)
             Button(action: onAddPieces) {

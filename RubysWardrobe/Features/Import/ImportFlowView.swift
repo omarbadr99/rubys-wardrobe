@@ -64,8 +64,8 @@ struct ImportFlowView: View {
 
     static func summary(closet: Int, wishlist: Int) -> String {
         switch (closet, wishlist) {
-        case (_, 0): return "\(closet) added to her closet"
-        case (0, _): return "\(wishlist) added to the wishlist"
+        case (_, 0): return "\(closet) added to your closet"
+        case (0, _): return "\(wishlist) added to your wishlist"
         default: return "\(closet) to closet · \(wishlist) to wishlist"
         }
     }

@@ -75,8 +75,8 @@ final class CategoryGuesserTests: XCTestCase {
     }
 
     func testImportSummary() {
-        XCTAssertEqual(ImportFlowView.summary(closet: 7, wishlist: 0), "7 added to her closet")
-        XCTAssertEqual(ImportFlowView.summary(closet: 0, wishlist: 2), "2 added to the wishlist")
+        XCTAssertEqual(ImportFlowView.summary(closet: 7, wishlist: 0), "7 added to your closet")
+        XCTAssertEqual(ImportFlowView.summary(closet: 0, wishlist: 2), "2 added to your wishlist")
         XCTAssertEqual(ImportFlowView.summary(closet: 7, wishlist: 2), "7 to closet · 2 to wishlist")
     }
 }
