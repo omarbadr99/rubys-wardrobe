@@ -20,14 +20,23 @@ Native SwiftUI, iOS 17 or later, everything stored on the phone.
   - Wishlist pieces have **I bought it**.
 - **Not yet:** **New look**, **Start a new look** and **Style it** say the canvas is coming. The Looks tab is a placeholder.
 
-## Install on her iPhone (free Apple ID)
+## Install without Xcode (Sideloadly)
+
+Every GitHub build also produces `RubysWardrobe.ipa`, an unsigned copy of the app.
+1. On github.com, open the repo, then **Actions**, then the latest green run of "iOS build and tests".
+2. Scroll down to **Artifacts** and download **RubysWardrobe-ipa**. Unzip it to get `RubysWardrobe.ipa`.
+3. On any computer (Windows or Mac), install **Sideloadly** from sideloadly.io.
+4. Plug in the iPhone and unlock it. In Sideloadly, choose the phone, drop in the `.ipa`, type your Apple ID and press **Start**.
+5. On the phone, turn on **Developer Mode** (Settings → Privacy & Security) if asked. Then trust your Apple ID in **Settings → General → VPN & Device Management**.
+6. **Every 7 days:** repeat step 4. Her pieces stay, because the app ID stays the same.
+
+## Install on her iPhone with Xcode (free Apple ID)
 
 You need a Mac with Xcode 16 or later, her iPhone, and a cable.
 
 1. **Add your Apple ID:** in Xcode, open **Settings → Accounts** and add your personal Apple ID.
 2. **Get the code:** clone this repository and open `RubysWardrobe.xcodeproj`.
-3. **Set the bundle ID:** open `Config/Signing.xcconfig` and change `com.yourname.wardrobe` to something of your own, for example `com.omar.wardrobe`.
-   - Never change it again. A new ID installs a second, empty app.
+3. **The bundle ID** is already set in `Config/Signing.xcconfig` (`com.omarbadr99.wardrobe`). Leave it as it is, so Xcode and Sideloadly installs are the same app.
 4. **Pick your team:** click the blue **RubysWardrobe** project, then the **RubysWardrobe** target, then **Signing & Capabilities**. Choose your **Personal Team**.
 5. **Run it:** plug in her iPhone, unlock it and tap **Trust**. Choose the phone at the top of Xcode and press **Run** (▶).
 6. **First time only:**

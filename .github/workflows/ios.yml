@@ -51,6 +51,32 @@ jobs:
             | tee build.log | grep -E "error:|warning: .*(deprecated|will never)|Test Case .*(passed|failed)|\*\* (BUILD|TEST)" || true
           grep -q "\*\* TEST SUCCEEDED \*\*" build.log
 
+      # An unsigned app for sideloading (Sideloadly or AltStore sign it with
+      # your Apple ID when installing). Download it from the run's Artifacts.
+      - name: Build the app for iPhone (unsigned .ipa)
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project RubysWardrobe.xcodeproj \
+            -scheme RubysWardrobe \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -derivedDataPath ipa-build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            | tee ipa.log | grep -E "error:|\*\* BUILD" || true
+          grep -q "\*\* BUILD SUCCEEDED \*\*" ipa.log
+          mkdir -p Payload
+          cp -R ipa-build/Build/Products/Release-iphoneos/RubysWardrobe.app Payload/
+          zip -qry RubysWardrobe.ipa Payload
+          ls -lh RubysWardrobe.ipa
+
+      - name: Upload the .ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: RubysWardrobe-ipa
+          path: RubysWardrobe.ipa
+          retention-days: 30
+
       - name: Upload the full log
         if: failure()
         uses: actions/upload-artifact@v4
