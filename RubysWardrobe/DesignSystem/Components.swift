@@ -71,9 +71,10 @@ struct ColourTag: View {
                 Image(systemName: "xmark").font(.system(size: 8, weight: .semibold))
             }
             .foregroundStyle(Theme.ink)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 5)
+            .padding(.horizontal, 8)
+            .frame(height: 24)
             .overlay(Rectangle().stroke(Theme.ink, lineWidth: 1))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Clear colour")

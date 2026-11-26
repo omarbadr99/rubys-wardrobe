@@ -82,16 +82,12 @@ struct SideBasketView: View {
                 basket
             }
 
-            HStack(spacing: 10) {
+            StickyFooter {
                 Button("Add details") { onSave(closet, wishlist, true) }
                     .buttonStyle(SharpButtonStyle(kind: .secondary))
                 Button("Save \(pieces.count) \(pieces.count == 1 ? "piece" : "pieces")") { onSave(closet, wishlist, false) }
                     .buttonStyle(SharpButtonStyle(kind: .primary))
             }
-            .padding(.horizontal, Theme.gutter)
-            .padding(.top, 14)
-            .padding(.bottom, 10)
-            .overlay(alignment: .top) { Rectangle().fill(Theme.line).frame(height: 1) }
         }
         .coordinateSpace(name: Self.space)
         .overlay {

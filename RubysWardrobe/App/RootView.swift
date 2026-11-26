@@ -9,8 +9,6 @@ struct RootView: View {
     @State private var tab: AppTab = .closet
     @State private var path: [Item] = []
     @State private var showPlusMenu = false
-    @State private var showPicker = false
-    @State private var picked: [PhotosPickerItem] = []
     @State private var importBatch: ImportBatch?
 
     var body: some View {
@@ -19,7 +17,7 @@ struct RootView: View {
                 Group {
                     switch tab {
                     case .closet:
-                        ClosetView(onAddPieces: { showPicker = true })
+                        ClosetView(onAddPieces: startImport)
                     case .looks:
                         LooksPlaceholderView()
                     }
@@ -45,7 +43,7 @@ struct RootView: View {
                         PlusMenu(
                             onAddPieces: {
                                 showPlusMenu = false
-                                showPicker = true
+                                startImport()
                             },
                             onNewLook: {
                                 showPlusMenu = false
@@ -61,24 +59,16 @@ struct RootView: View {
                 .padding(.bottom, 8)
             }
         }
-        .photosPicker(
-            isPresented: $showPicker,
-            selection: $picked,
-            maxSelectionCount: 40,
-            selectionBehavior: .ordered,
-            matching: .images
-        )
-        .onChange(of: picked) { _, newValue in
-            guard !newValue.isEmpty else { return }
-            importBatch = ImportBatch(items: newValue)
-            picked = []
-        }
-        .fullScreenCover(item: $importBatch) { batch in
-            ImportFlowView(batch: batch) { message in
+        .fullScreenCover(item: $importBatch) { _ in
+            ImportFlowView { message in
                 importBatch = nil
                 if let message { app.say(message) }
             }
         }
+    }
+
+    private func startImport() {
+        importBatch = ImportBatch()
     }
 
     /// Pops back to the closet first, then deletes, so no screen is left
@@ -92,9 +82,9 @@ struct RootView: View {
     }
 }
 
+/// One run of the add-pieces flow.
 struct ImportBatch: Identifiable {
     let id = UUID()
-    let items: [PhotosPickerItem]
 }
 
 /// The small sharp menu that opens above the + button.

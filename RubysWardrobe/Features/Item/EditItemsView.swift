@@ -38,14 +38,11 @@ struct EditItemsView: View {
     var body: some View {
         VStack(spacing: 0) {
             TopBar {
-                BarButton(title: mode == .edit ? "Cancel" : "Skip") { onClose() }
+                EmptyView()
             } center: {
                 Caps(items.count > 1 ? "\(index + 1) / \(items.count)" : (mode == .edit ? "Edit" : "Details"), size: 10, weight: .semibold)
             } trailing: {
-                BarButton(title: "Done", color: Theme.ink, weight: .semibold) {
-                    apply()
-                    onClose()
-                }
+                EmptyView()
             }
 
             TabView(selection: $index) {
@@ -56,7 +53,17 @@ struct EditItemsView: View {
             .tabViewStyle(.page(indexDisplayMode: .never))
 
             if items.count > 1 {
-                PageDots(count: items.count, current: index).padding(.bottom, 16)
+                PageDots(count: items.count, current: index).padding(.bottom, 14)
+            }
+
+            StickyFooter {
+                Button(mode == .edit ? "Cancel" : "Skip") { onClose() }
+                    .buttonStyle(SharpButtonStyle(kind: .secondary))
+                Button("Done") {
+                    apply()
+                    onClose()
+                }
+                .buttonStyle(SharpButtonStyle(kind: .primary))
             }
         }
         .background(Theme.bg)
@@ -86,7 +93,11 @@ struct EditItemsView: View {
                 StoredImage(file: item.thumbFile)
                     .frame(height: 300)
                     .frame(maxWidth: .infinity)
-                CategoryPicker(selection: binding.category)
+                VStack(alignment: .leading, spacing: 8) {
+                    Caps("Category", size: 9, color: Theme.muted)
+                    CategoryPicker(selection: binding.category)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 UnderlineField(label: "Brand", text: binding.brand, placeholder: "Zara")
                 UnderlineField(label: "Name", text: binding.name, placeholder: "Wide-leg jeans")
                 HStack(spacing: 12) {

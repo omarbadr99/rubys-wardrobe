@@ -2,18 +2,18 @@ import PhotosUI
 import SwiftData
 import SwiftUI
 
-/// Photos in, pieces out: lift each photo, then sort into closet or wishlist
-/// with the side basket, then save (and optionally add details).
+/// Photos in, pieces out: pick photos, lift each one, then sort into closet
+/// or wishlist with the side basket, then save (and optionally add details).
 struct ImportFlowView: View {
-    let batch: ImportBatch
     /// Called when the flow ends, with a message for the toast (or nil if cancelled).
     var onFinish: (String?) -> Void
 
     @Environment(\.modelContext) private var context
 
-    private enum Phase { case lifting, sorting, details }
+    private enum Phase { case picking, lifting, sorting, details }
 
-    @State private var phase: Phase = .lifting
+    @State private var phase: Phase = .picking
+    @State private var picked: [PhotosPickerItem] = []
     @State private var pieces: [LiftedPiece] = []
     @State private var processed = 0
     @State private var saved: [Item] = []
@@ -22,8 +22,14 @@ struct ImportFlowView: View {
     var body: some View {
         Group {
             switch phase {
+            case .picking:
+                PhotoPickerScreen(onCancel: { onFinish(nil) }) { items in
+                    picked = items
+                    phase = .lifting
+                    Task { await lift() }
+                }
             case .lifting:
-                LiftingView(total: batch.items.count, processed: processed, pieces: pieces) { onFinish(nil) }
+                LiftingView(total: picked.count, processed: processed, pieces: pieces) { onFinish(nil) }
             case .sorting:
                 SideBasketView(pieces: pieces, onCancel: { onFinish(nil) }) { closet, wishlist, addDetails in
                     save(closet: closet, wishlist: wishlist, addDetails: addDetails)
@@ -33,11 +39,10 @@ struct ImportFlowView: View {
             }
         }
         .background(Theme.bg)
-        .task { await lift() }
     }
 
     private func lift() async {
-        for item in batch.items {
+        for item in picked {
             if let data = try? await item.loadTransferable(type: Data.self),
                let piece = await ImportPipeline.process(data) {
                 withAnimation(.easeOut(duration: 0.25)) { pieces.append(piece) }

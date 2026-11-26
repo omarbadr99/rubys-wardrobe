@@ -59,9 +59,7 @@ struct ItemView: View {
                 .padding(.bottom, 14)
             }
 
-            bottomButtons
-                .padding(.horizontal, Theme.gutter)
-                .padding(.bottom, 12)
+            StickyFooter { bottomButtons }
         }
         .background(Theme.bg)
         .toolbar(.hidden, for: .navigationBar)
@@ -81,25 +79,22 @@ struct ItemView: View {
     @ViewBuilder
     private var bottomButtons: some View {
         if item.isWishlist {
-            HStack(spacing: 10) {
-                Button {
-                    withAnimation { item.isWishlist = false }
-                    app.say("Moved into your closet")
-                } label: {
-                    HStack(spacing: 8) { Image(systemName: "checkmark").font(.system(size: 11)); Text("I bought it") }
-                }
-                .buttonStyle(SharpButtonStyle(kind: .secondary))
-                Button { app.say("Styling comes with the canvas, next build") } label: {
-                    HStack(spacing: 8) { Image(systemName: "plus").font(.system(size: 11)); Text("Style it") }
-                }
-                .buttonStyle(SharpButtonStyle(kind: .primary))
+            Button {
+                withAnimation { item.isWishlist = false }
+                app.say("Moved into your closet")
+            } label: {
+                HStack(spacing: 8) { Image(systemName: "checkmark").font(.system(size: 11)); Text("I bought it") }
             }
+            .buttonStyle(SharpButtonStyle(kind: .secondary))
+            Button { app.say("Styling comes with the canvas, next build") } label: {
+                HStack(spacing: 8) { Image(systemName: "plus").font(.system(size: 11)); Text("Style it") }
+            }
+            .buttonStyle(SharpButtonStyle(kind: .primary))
         } else {
             Button { app.say("The canvas comes in the next build") } label: {
                 HStack(spacing: 8) { Image(systemName: "plus").font(.system(size: 11)); Text("Start a new look") }
             }
             .buttonStyle(SharpButtonStyle(kind: .primary))
-            .frame(width: 230)
         }
     }
 
