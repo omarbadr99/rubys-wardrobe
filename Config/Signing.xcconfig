@@ -1,0 +1,11 @@
+// Signing settings. Change these once, on your Mac, then leave them.
+//
+// APP_BUNDLE_ID must be unique to you. Replace "yourname" with anything
+// (letters only), for example com.omar.wardrobe. Keep it the same forever:
+// changing it later installs a second, empty copy of the app.
+//
+// DEVELOPMENT_TEAM is filled in for you when you pick your Personal Team
+// in Xcode (target > Signing & Capabilities). You can leave it empty here.
+
+APP_BUNDLE_ID = com.yourname.wardrobe
+DEVELOPMENT_TEAM =
