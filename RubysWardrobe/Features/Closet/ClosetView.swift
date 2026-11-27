@@ -57,9 +57,14 @@ struct ClosetView: View {
         }
     }
 
-    private var shown: [Item] {
-        var list = inView
-        if let colourFilter { list = list.filter { colourFilter.members.contains($0.uid) } }
+    /// What a category page shows. The colour applies to the page in view.
+    private func shown(in tab: String?) -> [Item] {
+        var list = items.filter { item in
+            (tab == nil || item.categoryDisplay == tab)
+                && item.matches(query)
+                && (brandFilter.isEmpty || brandFilter.contains(item.brand))
+        }
+        if tab == category, let colourFilter { list = list.filter { colourFilter.members.contains($0.uid) } }
         if sort == .colour { list.sort { PaletteBuilder.colourOrder($0.rgb, $1.rgb) } }
         return list
     }
@@ -94,22 +99,13 @@ struct ClosetView: View {
             searchBar
             TabRow(tabs: tabs, selection: $category)
                 .padding(.top, 4)
-            ScrollView {
-                if shown.isEmpty {
-                    emptyResults
-                } else {
-                    LazyVGrid(columns: columns, spacing: 14) {
-                        ForEach(shown) { item in
-                            NavigationLink(value: Route.item(item)) { ClosetTile(item: item) }
-                                .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(.horizontal, Theme.gutter)
-                    .padding(.top, 8)
-                    .padding(.bottom, 160)
+            // One page per category: swipe sideways to move between them.
+            TabView(selection: $category) {
+                ForEach(tabs) { tab in
+                    grid(shown(in: tab.id)).tag(tab.id)
                 }
             }
-            .scrollDismissesKeyboard(.immediately)
+            .tabViewStyle(.page(indexDisplayMode: .never))
         }
         .overlay(alignment: .bottom) {
             if showPalette && palette.count >= 2 {
@@ -132,6 +128,25 @@ struct ClosetView: View {
                 .presentationDragIndicator(.visible)
                 .presentationCornerRadius(16)
         }
+    }
+
+    private func grid(_ list: [Item]) -> some View {
+        ScrollView {
+            if list.isEmpty {
+                emptyResults
+            } else {
+                LazyVGrid(columns: columns, spacing: 14) {
+                    ForEach(list) { item in
+                        NavigationLink(value: Route.item(item)) { ClosetTile(item: item) }
+                            .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, Theme.gutter)
+                .padding(.top, 8)
+                .padding(.bottom, 160)
+            }
+        }
+        .scrollDismissesKeyboard(.immediately)
     }
 
     private var tabs: [TabItem<String?>] {

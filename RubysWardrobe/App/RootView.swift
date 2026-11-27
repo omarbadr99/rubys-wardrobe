@@ -110,7 +110,8 @@ struct RootView: View {
 enum Route: Hashable {
     case item(Item)
     case settings
-    case lookbook(Lookbook)
+    /// nil is All my looks.
+    case lookbook(Lookbook?)
 }
 
 /// One run of the add-pieces flow.

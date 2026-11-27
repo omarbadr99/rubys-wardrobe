@@ -42,6 +42,7 @@ struct CanvasView: View {
     @State private var swapTarget: SwapTarget?
     @State private var detailsItem: Item?
     @State private var showSave = false
+    @State private var saveDetent: PresentationDetent = .medium
     @State private var confirmClose = false
     @State private var lookbookID: UUID?
     @State private var day: Date?
@@ -49,6 +50,12 @@ struct CanvasView: View {
     private var itemsByID: [UUID: Item] { items.byID }
     private var editingLook: Look? { request.editLookID.flatMap { id in looks.first { $0.uid == id } } }
     private var saveTitle: String { editingLook == nil ? "Save" : "Update" }
+
+    /// Days that already have a different look. Saving onto one replaces it
+    /// in the calendar; the old look stays in All my looks.
+    private var takenDays: Set<Date> {
+        Set(looks.filter { $0.uid != request.editLookID }.compactMap { $0.day?.startOfDay })
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -107,17 +114,20 @@ struct CanvasView: View {
                 .presentationDragIndicator(.visible)
                 .presentationCornerRadius(16)
         }
+        .onChange(of: showSave) { _, open in if open { saveDetent = .medium } }
         .sheet(isPresented: $showSave) {
             SaveLookSheet(
                 lookbooks: lookbooks,
                 lookbookID: $lookbookID,
                 day: $day,
-                saveTitle: saveTitle
+                saveTitle: saveTitle,
+                takenDays: takenDays,
+                detent: $saveDetent
             ) {
                 showSave = false
                 save()
             }
-            .presentationDetents([.medium, .large])
+            .presentationDetents([.medium, .large], selection: $saveDetent)
             .presentationDragIndicator(.visible)
             .presentationCornerRadius(16)
         }
@@ -262,9 +272,18 @@ struct CanvasView: View {
             LookPiece(itemID: p.itemID, x: p.x, y: p.y, order: index)
         }
         look.day = day?.startOfDay
+        var replaced = false
+        if let newDay = look.day {
+            // One look per day: an earlier look on this day leaves the
+            // calendar but stays in All my looks.
+            for other in looks where other.uid != look.uid && other.day?.startOfDay == newDay {
+                other.day = nil
+                replaced = true
+            }
+        }
         look.lookbook = lookbookID.flatMap { id in lookbooks.first { $0.uid == id } }
         try? context.save()
-        onClose(editingLook == nil ? "Look saved" : "Look updated")
+        onClose(replaced ? "Look replaced" : (editingLook == nil ? "Look saved" : "Look updated"))
     }
 }
 

@@ -56,6 +56,8 @@ struct CalendarTab: View {
     @State private var choosingMonth: MonthChoice?
     @State private var jumpTarget: Date?
     @State private var todayVisible = true
+    /// The month at the top of the scroll; its name sits in the header.
+    @State private var topMonth: Date?
     @State private var selectedDay: DaySelection?
     @State private var openLook: Look?
 
@@ -82,10 +84,23 @@ struct CalendarTab: View {
     var body: some View {
         let byID = items.byID
         let byDay = looks.byDay
+        let headerMonth = topMonth ?? thisMonth
         VStack(spacing: 0) {
+            // The month in view stays here until the next one reaches the top.
+            Button { choosingMonth = MonthChoice(id: headerMonth) } label: {
+                HStack(spacing: 6) {
+                    Caps(headerMonth.formatted(.dateTime.month(.wide).year()), size: 12, weight: .semibold)
+                    Image(systemName: "chevron.down").font(.system(size: 10)).foregroundStyle(Theme.ink)
+                }
+                .padding(.horizontal, 12)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Choose month, \(headerMonth.formatted(.dateTime.month(.wide).year()))")
+            .animation(nil, value: headerMonth)
             WeekdayLetters()
                 .padding(.horizontal, 12)
-                .padding(.top, 4)
                 .overlay(alignment: .bottom) { Rectangle().fill(Theme.line).frame(height: 1) }
             GeometryReader { outer in
                 let cellWidth = (outer.size.width - 24) / 7
@@ -97,10 +112,12 @@ struct CalendarTab: View {
                                     .id(month)
                             }
                         }
+                        .scrollTargetLayout()
                         .padding(.horizontal, 12)
                         .padding(.bottom, 140)
                     }
                     .scrollIndicators(.hidden)
+                    .scrollPosition(id: $topMonth, anchor: .top)
                     .coordinateSpace(name: "calendar")
                     .onPreferenceChange(TodayFrameKey.self) { frame in
                         let visible = frame.map { $0.maxY > 0 && $0.minY < outer.size.height } ?? false
@@ -178,26 +195,19 @@ struct CalendarTab: View {
         }
     }
 
-    /// The month's name (tap it to jump anywhere), then its weeks.
+    /// The month's short name, then its weeks.
     private func monthBlock(_ month: Date, cellWidth: CGFloat, byDay: [Date: Look], items: [UUID: Item]) -> some View {
         let cells = MonthGrid.cells(for: month)
         let padded = cells + Array(repeating: nil, count: (7 - cells.count % 7) % 7)
         let rows = stride(from: 0, to: padded.count, by: 7).map { Array(padded[$0..<$0 + 7]) }
         let height = max(80, cellWidth * 1.75)
         return VStack(spacing: 0) {
-            Button { choosingMonth = MonthChoice(id: month) } label: {
-                HStack(spacing: 6) {
-                    Caps(month.formatted(.dateTime.month(.wide).year()), size: 11, weight: .semibold)
-                    Image(systemName: "chevron.down").font(.system(size: 10)).foregroundStyle(Theme.ink)
-                }
-                .padding(.horizontal, 12)
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Choose month, \(month.formatted(.dateTime.month(.wide).year()))")
-            .padding(.top, 18)
-            .padding(.bottom, 4)
+            // Short name on the left, like "DEC 26"; the full name is in the header.
+            Caps(month.formatted(.dateTime.month(.abbreviated).year(.twoDigits)), size: 11, weight: .semibold)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.leading, 8)
+                .padding(.top, 22)
+                .padding(.bottom, 10)
             ForEach(rows.indices, id: \.self) { r in
                 HStack(spacing: 0) {
                     ForEach(0..<7, id: \.self) { c in
@@ -350,18 +360,34 @@ struct LookDetailView: View {
 
 // MARK: - Lookbooks
 
+/// The default lookbook: every look she saves is in it, whatever lookbook
+/// she picks. She can rename it.
+enum AllLooks {
+    static let key = "allLooksName"
+    static let defaultName = "All my looks"
+}
+
+extension Array where Element == Look {
+    /// Planned looks by day, then the rest by when they were made.
+    var bookOrder: [Look] {
+        sorted { ($0.day ?? $0.createdAt) < ($1.day ?? $1.createdAt) }
+    }
+}
+
 struct LookbooksTab: View {
     @Query(sort: \Lookbook.createdAt) private var lookbooks: [Lookbook]
+    @Query private var looks: [Look]
     @Query private var items: [Item]
+    @AppStorage(AllLooks.key) private var allName = AllLooks.defaultName
 
     var body: some View {
         let byID = items.byID
         let books = lookbooks.filter { !($0.looks ?? []).isEmpty }
         ScrollView {
-            if books.isEmpty {
+            if looks.isEmpty {
                 VStack(spacing: 12) {
                     Text("Lookbooks").font(Theme.display(32)).foregroundStyle(Theme.ink)
-                    Text("When you save a look, choose a lookbook (or make a new one) and it will appear here.")
+                    Text("Every look you save lands in \(allName). Choose a lookbook when you save to group looks, like a trip.")
                         .font(.system(size: 14))
                         .foregroundStyle(Theme.muted)
                         .multilineTextAlignment(.center)
@@ -370,9 +396,15 @@ struct LookbooksTab: View {
                 .padding(.top, 120)
             } else {
                 VStack(spacing: 40) {
+                    NavigationLink(value: Route.lookbook(nil)) {
+                        cover(name: allName, looks: looks.bookOrder, index: 0, items: byID)
+                    }
+                    .buttonStyle(.plain)
                     ForEach(Array(books.enumerated()), id: \.element.uid) { index, book in
-                        NavigationLink(value: Route.lookbook(book)) { cover(book, index: index, items: byID) }
-                            .buttonStyle(.plain)
+                        NavigationLink(value: Route.lookbook(book)) {
+                            cover(name: book.name, looks: book.sortedLooks, index: index + 1, items: byID)
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
                 .padding(.horizontal, Theme.gutter)
@@ -383,58 +415,134 @@ struct LookbooksTab: View {
     }
 
     /// The first look on a warm panel, then the number, name and count.
-    private func cover(_ book: Lookbook, index: Int, items: [UUID: Item]) -> some View {
+    private func cover(name: String, looks: [Look], index: Int, items: [UUID: Item]) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             ZStack {
                 Theme.warm
-                if let first = book.sortedLooks.first {
+                if let first = looks.last {
                     LookPreview(look: first, items: items).padding(28)
                 }
             }
             .frame(height: 360)
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Caps(String(format: "%02d", index + 1), size: 10, color: Theme.muted)
-                Text(book.name).font(Theme.display(26)).foregroundStyle(Theme.ink).lineLimit(1)
+                Text(name).font(Theme.display(26)).foregroundStyle(Theme.ink).lineLimit(1)
                 Spacer(minLength: 8)
-                let n = book.looks?.count ?? 0
-                Caps("\(n) \(n == 1 ? "look" : "looks")", size: 10, color: Theme.muted)
+                Caps("\(looks.count) \(looks.count == 1 ? "look" : "looks")", size: 10, color: Theme.muted)
             }
         }
         .contentShape(Rectangle())
     }
 }
 
-/// A lookbook pushed from the Lookbooks tab.
+/// A lookbook pushed from the Lookbooks tab (nil is All my looks).
 struct LookbookPage: View {
-    let book: Lookbook
+    let book: Lookbook?
     var onClose: () -> Void
     @Query private var items: [Item]
+    @Query private var allLooks: [Look]
+    @AppStorage(AllLooks.key) private var allName = AllLooks.defaultName
 
     var body: some View {
-        LookbookSpreadView(book: book, items: items.byID, onClose: onClose)
+        LookbookSpreadView(
+            title: book?.name ?? allName,
+            looks: book?.sortedLooks ?? allLooks.bookOrder,
+            items: items.byID,
+            onRename: { name in
+                if let book { book.name = name } else { allName = name }
+            },
+            onClose: onClose
+        )
     }
 }
 
-/// A lookbook as spreads: one look per page, "Look 01", and page dots.
+/// A lookbook as spreads (one look per page, swipe) or as a two-column
+/// grid of every look. The icon at the top switches between them.
 struct LookbookSpreadView: View {
-    let book: Lookbook
+    let title: String
+    let looks: [Look]
     let items: [UUID: Item]
+    var onRename: (String) -> Void
     var onClose: () -> Void
 
+    @AppStorage("lookbookGrid") private var grid = false
     @State private var page = 0
+    @State private var renaming = false
+    @State private var newName = ""
+
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 12), count: 2)
 
     var body: some View {
-        let looks = book.sortedLooks
         VStack(spacing: 0) {
             TopBar {
                 IconButton(systemName: "chevron.left", label: "Back", action: onClose)
             } center: {
-                Caps(book.name, size: 11, weight: .semibold)
+                Button {
+                    newName = title
+                    renaming = true
+                } label: {
+                    HStack(spacing: 6) {
+                        Caps(title, size: 11, weight: .semibold).lineLimit(1)
+                        Image(systemName: "pencil").font(.system(size: 10, weight: .light)).foregroundStyle(Theme.muted)
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Rename \(title)")
+                .padding(.horizontal, 92)
             } trailing: {
-                if looks.indices.contains(page) {
-                    ShareLookButton(look: looks[page], items: items)
+                HStack(spacing: 0) {
+                    IconButton(systemName: grid ? "rectangle.portrait" : "square.grid.2x2",
+                               label: grid ? "Show one look at a time" : "Show all looks") {
+                        withAnimation(.easeInOut(duration: 0.2)) { grid.toggle() }
+                    }
+                    if !grid, looks.indices.contains(page) {
+                        ShareLookButton(look: looks[page], items: items)
+                    } else {
+                        Color.clear.frame(width: 44, height: 44)
+                    }
                 }
             }
+
+            if looks.isEmpty {
+                Spacer()
+                Caps("No looks yet", size: 10, color: Theme.muted)
+                Spacer()
+            } else if grid {
+                gridView
+            } else {
+                spreads
+            }
+        }
+        .background(Theme.bg)
+        .sheet(isPresented: $renaming) {
+            VStack(alignment: .leading, spacing: 18) {
+                Caps("Rename lookbook", size: 11, weight: .semibold)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 28)
+                UnderlineField(label: "Name", text: $newName, placeholder: title)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, Theme.gutter)
+            .safeAreaInset(edge: .bottom) {
+                StickyFooter {
+                    Button("Cancel") { renaming = false }.buttonStyle(SharpButtonStyle(kind: .secondary))
+                    Button("Save") {
+                        let name = newName.trimmingCharacters(in: .whitespaces)
+                        if !name.isEmpty { onRename(name) }
+                        renaming = false
+                    }
+                    .buttonStyle(SharpButtonStyle(kind: .primary))
+                }
+            }
+            .presentationDetents([.height(260)])
+            .presentationCornerRadius(16)
+        }
+    }
+
+    private var spreads: some View {
+        VStack(spacing: 0) {
             TabView(selection: $page) {
                 ForEach(Array(looks.enumerated()), id: \.element.uid) { index, look in
                     VStack(spacing: 8) {
@@ -450,12 +558,45 @@ struct LookbookSpreadView: View {
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
-            PageDots(count: looks.count, current: page)
+            PageDots(count: min(looks.count, 12), current: min(page, 11))
                 .opacity(looks.count > 1 ? 1 : 0)
                 .frame(height: 44)
                 .padding(.bottom, 8)
         }
-        .background(Theme.bg)
+    }
+
+    /// Every look, two to a row. Tap one to open it as a spread.
+    private var gridView: some View {
+        ScrollView {
+            LazyVGrid(columns: columns, spacing: 20) {
+                ForEach(Array(looks.enumerated()), id: \.element.uid) { index, look in
+                    Button {
+                        page = index
+                        withAnimation(.easeInOut(duration: 0.2)) { grid = false }
+                    } label: {
+                        VStack(alignment: .leading, spacing: 8) {
+                            ZStack {
+                                Theme.warm
+                                LookPreview(look: look, items: items).padding(14)
+                            }
+                            .aspectRatio(0.75, contentMode: .fit)
+                            HStack(spacing: 8) {
+                                Caps("Look \(String(format: "%02d", index + 1))", size: 10, weight: .semibold)
+                                Spacer(minLength: 0)
+                                if let day = look.day {
+                                    Caps(day.formatted(.dateTime.day().month(.abbreviated)), size: 9, color: Theme.muted)
+                                }
+                            }
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, Theme.gutter)
+            .padding(.top, 12)
+            .padding(.bottom, 40)
+        }
     }
 }
 

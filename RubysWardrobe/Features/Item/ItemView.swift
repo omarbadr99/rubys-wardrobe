@@ -18,6 +18,7 @@ struct ItemView: View {
     @State private var pagePosition: Int?
     @State private var stripPosition: Int?
     @State private var ready = false
+    @State private var stripReady = false
     @State private var editing = false
     private let opened: Item
     private let copies = 200
@@ -97,7 +98,7 @@ struct ItemView: View {
 
             if items.count > 1 {
                 Rectangle().fill(Theme.line).frame(height: 1)
-                strip.opacity(ready ? 1 : 0)
+                strip.opacity(stripReady ? 1 : 0)
             }
 
             StickyFooter { bottomButtons(item) }
@@ -152,6 +153,7 @@ struct ItemView: View {
     /// Every piece, small, endlessly. The one in the centre is selected.
     private var strip: some View {
         GeometryReader { geo in
+            ScrollViewReader { proxy in
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 6) {
                     ForEach(0..<total, id: \.self) { i in
@@ -173,6 +175,14 @@ struct ItemView: View {
             .contentMargins(.horizontal, max(0, (geo.size.width - thumb) / 2), for: .scrollContent)
             .scrollTargetBehavior(.viewAligned)
             .scrollPosition(id: $stripPosition, anchor: .center)
+            .onAppear {
+                // Centre the opened piece before showing the strip.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                    if let p = stripPosition { proxy.scrollTo(p, anchor: .center) }
+                    DispatchQueue.main.async { stripReady = true }
+                }
+            }
+            }
         }
         .frame(height: thumb + 14)
     }

@@ -93,13 +93,22 @@ struct SaveLookSheet: View {
     @Binding var lookbookID: UUID?
     @Binding var day: Date?
     let saveTitle: String
+    var takenDays: Set<Date> = []
+    @Binding var detent: PresentationDetent
     var onSave: () -> Void
 
+    @AppStorage(AllLooks.key) private var allName = AllLooks.defaultName
     @State private var pickingLookbook = false
     @State private var expanded = false
 
     private var lookbookName: String {
-        lookbookID.flatMap { id in lookbooks.first { $0.uid == id }?.name } ?? "None"
+        lookbookID.flatMap { id in lookbooks.first { $0.uid == id }?.name } ?? allName
+    }
+
+    /// "Replace" when the chosen day already has another look.
+    private var buttonTitle: String {
+        if let day, takenDays.contains(day.startOfDay) { return "Replace" }
+        return saveTitle
     }
 
     var body: some View {
@@ -111,7 +120,7 @@ struct SaveLookSheet: View {
                         Button { pickingLookbook = true } label: {
                             HStack(spacing: 0) {
                                 Text(lookbookName).font(.system(size: 17))
-                                    .foregroundStyle(lookbookID == nil ? Theme.muted : Theme.ink)
+                                    .foregroundStyle(Theme.ink)
                                 Spacer()
                                 Image(systemName: "chevron.down").font(.system(size: 16, weight: .light))
                                     .frame(width: 44, height: 44, alignment: .trailing)
@@ -123,7 +132,11 @@ struct SaveLookSheet: View {
                         Rectangle().fill(Theme.ink).frame(height: 1)
                     }
                     VStack(alignment: .leading, spacing: 8) {
-                        Button { withAnimation(.easeOut(duration: 0.2)) { expanded.toggle() } } label: {
+                        Button {
+                            withAnimation(.easeOut(duration: 0.2)) { expanded.toggle() }
+                            // The full month needs the full sheet.
+                            detent = expanded ? .large : .medium
+                        } label: {
                             HStack(spacing: 0) {
                                 Caps("Day", size: 10, color: Theme.muted)
                                 Spacer()
@@ -150,7 +163,7 @@ struct SaveLookSheet: View {
                 .padding(.top, 32)
             }
             StickyFooter {
-                Button(saveTitle, action: onSave).buttonStyle(SharpButtonStyle(kind: .primary))
+                Button(buttonTitle, action: onSave).buttonStyle(SharpButtonStyle(kind: .primary))
             }
         }
         .background(Theme.bg)
@@ -270,6 +283,7 @@ struct LookbookPickerSheet: View {
     var onDone: () -> Void
 
     @Environment(\.modelContext) private var context
+    @AppStorage(AllLooks.key) private var allName = AllLooks.defaultName
     @State private var creating = false
     @State private var newName = ""
 
@@ -291,7 +305,7 @@ struct LookbookPickerSheet: View {
             } else {
                 ScrollView {
                     VStack(spacing: 0) {
-                        row(name: "None", detail: nil, selected: selection == nil) { selection = nil; onDone() }
+                        row(name: allName, detail: "Every look is kept here", selected: selection == nil) { selection = nil; onDone() }
                         ForEach(lookbooks) { book in
                             let count = book.looks?.count ?? 0
                             row(name: book.name, detail: "\(count) \(count == 1 ? "look" : "looks")", selected: selection == book.uid) {
