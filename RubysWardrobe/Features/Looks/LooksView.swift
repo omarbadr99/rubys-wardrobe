@@ -69,19 +69,23 @@ struct CalendarTab: View {
                 .padding(.horizontal, Theme.gutter - 12)
                 .padding(.top, 4)
             WeekdayLetters()
-                .padding(.horizontal, Theme.gutter)
-            monthGrid(byID)
-                .id(month)
-                .transition(.asymmetric(
-                    insertion: .move(edge: forward ? .trailing : .leading).combined(with: .opacity),
-                    removal: .move(edge: forward ? .leading : .trailing).combined(with: .opacity)
-                ))
-                .padding(.horizontal, Theme.gutter)
-                .padding(.bottom, 84)
+                .padding(.horizontal, 12)
+            GeometryReader { geo in
+                ScrollView {
+                    monthGrid(byID, width: geo.size.width - 24)
+                        .id(month)
+                        .transition(.asymmetric(
+                            insertion: .move(edge: forward ? .trailing : .leading).combined(with: .opacity),
+                            removal: .move(edge: forward ? .leading : .trailing).combined(with: .opacity)
+                        ))
+                        .padding(.horizontal, 12)
+                        .padding(.bottom, 110)
+                }
+                .scrollIndicators(.hidden)
+            }
+            .clipped()
         }
-        .clipped()
-        .contentShape(Rectangle())
-        .gesture(monthSwipe { shiftMonth($0) })
+        .simultaneousGesture(monthSwipe { shiftMonth($0) })
         .sheet(item: $selectedDay) { sel in
             DaySheet(day: sel.id, look: look(on: sel.id), items: byID,
                      onCreate: {
@@ -101,7 +105,7 @@ struct CalendarTab: View {
                         try? context.save()
                         selectedDay = nil
                      })
-                .presentationDetents([.medium, .large])
+                .presentationDetents([.fraction(0.7), .large])
                 .presentationDragIndicator(.visible)
                 .presentationCornerRadius(16)
         }
@@ -113,30 +117,28 @@ struct CalendarTab: View {
         }
     }
 
-    /// Rows share the height that is left, so the month fills the screen.
-    private func monthGrid(_ byID: [UUID: Item]) -> some View {
+    /// Tall cells, so each look is easy to see; the month scrolls.
+    private func monthGrid(_ byID: [UUID: Item], width: CGFloat) -> some View {
         let cells = MonthGrid.cells(for: month)
         let padded = cells + Array(repeating: nil, count: (7 - cells.count % 7) % 7)
         let rows = stride(from: 0, to: padded.count, by: 7).map { Array(padded[$0..<$0 + 7]) }
-        return GeometryReader { geo in
-            let height = geo.size.height / CGFloat(max(rows.count, 1))
-            VStack(spacing: 0) {
-                ForEach(rows.indices, id: \.self) { r in
-                    HStack(spacing: 0) {
-                        ForEach(0..<7, id: \.self) { c in
-                            if let day = rows[r][c] {
-                                dayCell(day, look: look(on: day), items: byID)
-                                    .frame(maxWidth: .infinity)
-                                    .frame(height: height)
-                                    .contentShape(Rectangle())
-                                    .onTapGesture { selectedDay = DaySelection(id: day.startOfDay) }
-                            } else {
-                                Color.clear.frame(maxWidth: .infinity).frame(height: height)
-                            }
+        let height = max(80, (width / 7) * 1.75)
+        return VStack(spacing: 0) {
+            ForEach(rows.indices, id: \.self) { r in
+                HStack(spacing: 0) {
+                    ForEach(0..<7, id: \.self) { c in
+                        if let day = rows[r][c] {
+                            dayCell(day, look: look(on: day), items: byID)
+                                .frame(maxWidth: .infinity)
+                                .frame(height: height)
+                                .contentShape(Rectangle())
+                                .onTapGesture { selectedDay = DaySelection(id: day.startOfDay) }
+                        } else {
+                            Color.clear.frame(maxWidth: .infinity).frame(height: height)
                         }
                     }
-                    .overlay(alignment: .top) { Rectangle().fill(Theme.line).frame(height: 1) }
                 }
+                .overlay(alignment: .top) { Rectangle().fill(Theme.line).frame(height: 1) }
             }
         }
     }
@@ -149,15 +151,17 @@ struct CalendarTab: View {
                 .foregroundStyle(isToday ? Color.white : Theme.ink)
                 .frame(width: 22, height: 22)
                 .background(isToday ? Theme.ink : Color.clear)
-                .padding(.top, 5)
+                .padding(.top, 6)
             Group {
                 if let look, !(look.pieces ?? []).isEmpty {
-                    LookPreview(look: look, items: items)
+                    LookPreview(look: look, items: items, margin: 0.03)
                 } else {
                     CanvasBoard { _ in OutfitSilhouette(opacity: 0.035) }
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 8)
                 }
             }
-            .padding(.horizontal, 2)
+            .padding(.horizontal, 1)
             .padding(.bottom, 4)
         }
     }
@@ -236,7 +240,7 @@ struct LookDetailView: View {
                     }
                 }
             } trailing: {
-                EmptyView()
+                ShareLookButton(look: look, items: items)
             }
             LookPreview(look: look, items: items)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -294,7 +298,7 @@ struct LookbooksTab: View {
             ZStack {
                 Theme.warm
                 if let first = book.sortedLooks.first {
-                    LookPreview(look: first, items: items).padding(.vertical, 18)
+                    LookPreview(look: first, items: items).padding(28)
                 }
             }
             .frame(height: 360)
@@ -326,7 +330,9 @@ struct LookbookSpreadView: View {
             } center: {
                 Caps(book.name, size: 11, weight: .semibold)
             } trailing: {
-                EmptyView()
+                if looks.indices.contains(page) {
+                    ShareLookButton(look: looks[page], items: items)
+                }
             }
             TabView(selection: $page) {
                 ForEach(Array(looks.enumerated()), id: \.element.uid) { index, look in

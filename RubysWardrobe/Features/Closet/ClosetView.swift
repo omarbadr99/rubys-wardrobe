@@ -10,7 +10,6 @@ struct ClosetView: View {
 
     /// The selected category tab (nil = All).
     @State private var category: String?
-    @State private var searching = false
     @State private var query = ""
     @State private var showPalette = false
     @State private var sliderValue = 0.5
@@ -92,8 +91,9 @@ struct ClosetView: View {
 
     private var content: some View {
         VStack(spacing: 0) {
-            header
-            if searching || colourFilter != nil || filtersActive { searchBar }
+            searchBar
+            TabRow(tabs: tabs, selection: $category)
+                .padding(.top, 4)
             ScrollView {
                 if shown.isEmpty {
                     emptyResults
@@ -138,39 +138,29 @@ struct ClosetView: View {
         [TabItem(id: nil, title: "All")] + categoriesInUse.map { TabItem(id: $0, title: $0) }
     }
 
-    /// Category tabs centred across the full width, with search and colour
-    /// as 44 point buttons in a row under them.
-    private var header: some View {
-        VStack(spacing: 0) {
-            TabRow(tabs: tabs, selection: $category)
-            HStack(spacing: 0) {
-                Spacer(minLength: 0)
-                IconButton(systemName: "magnifyingglass", label: "Search", size: 17) {
-                    withAnimation(.easeOut(duration: 0.2)) { searching.toggle() }
-                    searchFocused = searching
-                    if !searching { query = "" }
-                }
-                if palette.count >= 2 {
-                    Button {
-                        showPalette.toggle()
-                    } label: {
-                        PaletteDot(stops: palette)
-                            .frame(width: 44, height: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Colour")
-                }
-                Spacer(minLength: 0)
-            }
-        }
-        .padding(.top, 12)
-    }
-
+    /// Full-width search on top (like Cosmos): colour and filters live
+    /// inside it. The category tabs scroll underneath.
     private var searchBar: some View {
         SearchField(text: $query, focus: $searchFocused) {
+            if !query.isEmpty {
+                Button { query = "" } label: {
+                    Image(systemName: "xmark.circle.fill").font(.system(size: 15)).foregroundStyle(Theme.line)
+                        .frame(width: 32, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear search")
+            }
             if let colourFilter {
                 ColourTag(color: colourFilter.color) { self.colourFilter = nil }
+            } else if palette.count >= 2 {
+                Button { showPalette.toggle() } label: {
+                    PaletteDot(stops: palette)
+                        .frame(width: 40, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Colour")
             }
             Button { showFilters = true } label: {
                 Image(systemName: "slider.horizontal.3")
@@ -181,26 +171,13 @@ struct ClosetView: View {
                             Circle().fill(Theme.ink).frame(width: 6, height: 6).offset(x: 4, y: -3)
                         }
                     }
-                    .frame(width: 36, height: 44)
+                    .frame(width: 40, height: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Filters")
-            if searching {
-                Button {
-                    query = ""
-                    searching = false
-                    searchFocused = false
-                } label: {
-                    Image(systemName: "xmark").font(.system(size: 14, weight: .light)).foregroundStyle(Theme.muted)
-                        .frame(width: 32, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Close search")
-            }
         }
-        .padding(.bottom, 8)
+        .padding(.top, 14)
     }
 
     private var emptyResults: some View {

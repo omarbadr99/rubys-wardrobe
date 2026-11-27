@@ -29,23 +29,99 @@ enum CanvasMetrics {
     }
 }
 
-/// A saved look drawn the way she arranged it on the canvas: same shape,
-/// same places, same piece sizes, scaled to fit and centred.
+/// A saved look drawn the way she arranged it: same places, same relative
+/// sizes, zoomed in so the outfit itself fills the space (the empty canvas
+/// around it is cropped away) and centred.
 struct LookPreview: View {
     let look: Look
     let items: [UUID: Item]
+    /// Breathing room around the outfit, as a share of the space.
+    var margin: CGFloat = 0.06
 
     var body: some View {
-        CanvasBoard { size in
-            let side = size.width * CanvasMetrics.pieceShare
-            ForEach(look.orderedPieces) { piece in
-                if let item = items[piece.itemID] {
-                    StoredImage(file: item.thumbFile)
-                        .frame(width: side, height: side)
-                        .position(x: piece.x * size.width, y: piece.y * size.height)
+        GeometryReader { geo in
+            let pieces = look.orderedPieces.filter { items[$0.itemID] != nil }
+            let frame = OutfitFrame(pieces: pieces.map { CGPoint(x: $0.x, y: $0.y) }, space: geo.size, margin: margin)
+            ZStack {
+                ForEach(pieces) { piece in
+                    if let item = items[piece.itemID] {
+                        StoredImage(file: item.thumbFile)
+                            .frame(width: frame.side, height: frame.side)
+                            .position(frame.point(for: CGPoint(x: piece.x, y: piece.y)))
+                    }
                 }
             }
+            .frame(width: geo.size.width, height: geo.size.height)
         }
+    }
+}
+
+/// Maps canvas positions (0…1) into a space so the pieces' bounding box,
+/// not the whole canvas, fills it.
+struct OutfitFrame {
+    /// Drawn size of one piece.
+    let side: CGFloat
+    private let scale: CGFloat
+    private let center: CGPoint
+    private let space: CGSize
+
+    init(pieces: [CGPoint], space: CGSize, margin: CGFloat) {
+        self.space = space
+        // Work in canvas units: width 1, height 1 / aspect.
+        let height = 1 / CanvasMetrics.aspect
+        let s = CanvasMetrics.pieceShare
+        let xs = pieces.map(\.x)
+        let ys = pieces.map { $0.y * height }
+        let minX = (xs.min() ?? 0.5) - s / 2, maxX = (xs.max() ?? 0.5) + s / 2
+        let minY = (ys.min() ?? height / 2) - s / 2, maxY = (ys.max() ?? height / 2) + s / 2
+        let usableW = max(1, space.width * (1 - 2 * margin))
+        let usableH = max(1, space.height * (1 - 2 * margin))
+        scale = min(usableW / max(maxX - minX, 0.01), usableH / max(maxY - minY, 0.01))
+        center = CGPoint(x: (minX + maxX) / 2, y: (minY + maxY) / 2)
+        side = s * scale
+    }
+
+    func point(for p: CGPoint) -> CGPoint {
+        let y = p.y / CanvasMetrics.aspect
+        return CGPoint(x: space.width / 2 + (p.x - center.x) * scale,
+                       y: space.height / 2 + (y - center.y) * scale)
+    }
+}
+
+/// Shares a look as a picture: the outfit on white, as styled.
+struct ShareLookButton: View {
+    let look: Look
+    let items: [UUID: Item]
+
+    @State private var image: Image?
+
+    var body: some View {
+        Group {
+            if let image {
+                ShareLink(item: image, preview: SharePreview("Look", image: image)) {
+                    Image(systemName: "square.and.arrow.up")
+                        .font(.system(size: 16, weight: .light))
+                        .foregroundStyle(Theme.ink)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Share look")
+            } else {
+                Color.clear.frame(width: 44, height: 44)
+            }
+        }
+        .task(id: look.uid) { image = render() }
+    }
+
+    @MainActor
+    private func render() -> Image? {
+        let content = LookPreview(look: look, items: items, margin: 0.08)
+            .frame(width: 400, height: 500)
+            .background(Color.white)
+        let renderer = ImageRenderer(content: content)
+        renderer.scale = 3
+        return renderer.uiImage.map { Image(uiImage: $0) }
     }
 }
 
