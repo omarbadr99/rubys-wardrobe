@@ -41,15 +41,12 @@ struct PaletteSlider: View {
             }
             .frame(height: 30)
             if let onClose {
-                Button(action: onClose) {
-                    Image(systemName: "xmark").font(.system(size: 12)).foregroundStyle(Theme.ink)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Close colours")
+                IconButton(systemName: "xmark", label: "Close colours", size: 14, action: onClose)
+                    .padding(.trailing, -12)
             }
         }
         .padding(.horizontal, 20)
-        .frame(height: 52)
+        .frame(height: 56)
         .background(
             Capsule()
                 .fill(Theme.bg)

@@ -22,27 +22,33 @@ struct PickerTile: View {
                             .background(Circle().fill(Theme.ink))
                     }
                 }
-            Caps(item.isWishlist ? "Wishlist" : " ", size: 8, color: Theme.muted)
+            WishlistCaption(isWishlist: item.isWishlist)
         }
         .contentShape(Rectangle())
     }
 }
 
-/// "+" on the canvas: her closet as a sheet, with category tabs and search.
-struct AddPieceSheet: View {
+/// Her closet as a sheet, with category tabs and search. "+" on the canvas
+/// opens it on All; tapping a piece opens it on that piece's category with
+/// the piece checked, and every other tab (wishlist pieces too) is a tap away.
+struct PiecePickerSheet: View {
     let items: [Item]
+    var startCategory: String? = nil
+    var currentID: UUID? = nil
     var onPick: (Item) -> Void
 
     @Query(sort: \CustomCategory.createdAt) private var custom: [CustomCategory]
     @State private var category: String?
     @State private var query = ""
+    @State private var started = false
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 3)
 
-    private var tabs: [String] {
+    private var tabs: [TabItem<String?>] {
         let used = Set(items.map(\.categoryDisplay))
         let ordered = Categories.all(custom: custom).map(\.name).filter { used.contains($0) }
-        return ordered + used.subtracting(ordered).sorted()
+        let names = ordered + used.subtracting(ordered).sorted()
+        return [TabItem(id: nil, title: "All")] + names.map { TabItem(id: $0, title: $0) }
     }
 
     private var shown: [Item] {
@@ -51,89 +57,33 @@ struct AddPieceSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Capsule().fill(Theme.line).frame(width: 36, height: 4).padding(.top, 8)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 18) {
-                    tab(nil, "All")
-                    ForEach(tabs, id: \.self) { tab($0, $0) }
-                }
-                .padding(.horizontal, Theme.gutter)
-            }
-            .frame(height: 44)
-            HStack(spacing: 10) {
-                Image(systemName: "magnifyingglass").font(.system(size: 13, weight: .light)).foregroundStyle(Theme.muted)
-                TextField("Search by brand", text: $query)
-                    .font(.system(size: 13))
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
-            }
-            .padding(.vertical, 10)
-            .overlay(alignment: .bottom) { Rectangle().fill(Theme.line).frame(height: 1) }
-            .padding(.horizontal, Theme.gutter)
+            TabRow(tabs: tabs, selection: $category)
+                .padding(.top, 22)
+            SearchField(text: $query) { EmptyView() }
+                .padding(.top, 4)
             ScrollView {
                 if items.isEmpty {
-                    Caps("Add pieces to your closet first", size: 9, color: Theme.muted).padding(.top, 80)
+                    Caps("Add pieces to your closet first", size: 10, color: Theme.muted).padding(.top, 80)
+                } else if shown.isEmpty {
+                    Caps("Nothing matches", size: 10, color: Theme.muted).padding(.top, 80)
                 } else {
                     LazyVGrid(columns: columns, spacing: 14) {
                         ForEach(shown) { item in
-                            PickerTile(item: item).onTapGesture { onPick(item) }
+                            PickerTile(item: item, checked: item.uid == currentID).onTapGesture { onPick(item) }
                         }
                     }
                     .padding(.horizontal, Theme.gutter)
-                    .padding(.vertical, 12)
+                    .padding(.vertical, 14)
                 }
             }
             .scrollDismissesKeyboard(.immediately)
         }
         .background(Theme.bg)
-    }
-
-    private func tab(_ value: String?, _ title: String) -> some View {
-        let on = category == value
-        return Button { category = value } label: {
-            VStack(spacing: 5) {
-                Caps(title, size: 10, weight: on ? .semibold : .regular, color: on ? Theme.ink : Theme.muted)
-                Rectangle().fill(on ? Theme.ink : Color.clear).frame(height: 1)
-            }
-            .fixedSize()
+        .onAppear {
+            guard !started else { return }
+            started = true
+            category = startCategory
         }
-        .buttonStyle(.plain)
-    }
-}
-
-/// Tap a piece on the canvas: a short sheet of its category to swap it.
-struct SwapSheet: View {
-    let title: String
-    let items: [Item]
-    let currentID: UUID
-    var onPick: (Item) -> Void
-
-    @State private var query = ""
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 3)
-
-    var body: some View {
-        VStack(spacing: 0) {
-            Capsule().fill(Theme.line).frame(width: 36, height: 4).padding(.top, 8)
-            Caps(title, size: 10, weight: .semibold).padding(.vertical, 14)
-            HStack(spacing: 10) {
-                Image(systemName: "magnifyingglass").font(.system(size: 13, weight: .light)).foregroundStyle(Theme.muted)
-                TextField("Search by brand", text: $query).font(.system(size: 13)).autocorrectionDisabled()
-            }
-            .padding(.vertical, 10)
-            .overlay(alignment: .bottom) { Rectangle().fill(Theme.line).frame(height: 1) }
-            .padding(.horizontal, Theme.gutter)
-            ScrollView {
-                LazyVGrid(columns: columns, spacing: 14) {
-                    ForEach(items.filter { $0.matches(query) }) { item in
-                        PickerTile(item: item, checked: item.uid == currentID)
-                            .onTapGesture { onPick(item) }
-                    }
-                }
-                .padding(.horizontal, Theme.gutter)
-                .padding(.vertical, 12)
-            }
-        }
-        .background(Theme.bg)
     }
 }
 
@@ -157,13 +107,14 @@ struct SaveLookSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     VStack(alignment: .leading, spacing: 6) {
-                        Caps("Lookbook", size: 9, color: Theme.muted)
+                        Caps("Lookbook", size: 10, color: Theme.muted)
                         Button { pickingLookbook = true } label: {
-                            HStack {
+                            HStack(spacing: 0) {
                                 Text(lookbookName).font(.system(size: 17))
                                     .foregroundStyle(lookbookID == nil ? Theme.muted : Theme.ink)
                                 Spacer()
-                                Image(systemName: "chevron.down").font(.system(size: 12, weight: .light))
+                                Image(systemName: "chevron.down").font(.system(size: 16, weight: .light))
+                                    .frame(width: 44, height: 44, alignment: .trailing)
                             }
                             .foregroundStyle(Theme.ink)
                             .contentShape(Rectangle())
@@ -171,33 +122,32 @@ struct SaveLookSheet: View {
                         .buttonStyle(.plain)
                         Rectangle().fill(Theme.ink).frame(height: 1)
                     }
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack {
-                            Caps("Day", size: 9, color: Theme.muted)
-                            Spacer()
-                            if let day {
-                                Caps(day.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)), size: 9, weight: .semibold)
-                            }
-                            Button { withAnimation(.easeOut(duration: 0.2)) { expanded.toggle() } } label: {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Button { withAnimation(.easeOut(duration: 0.2)) { expanded.toggle() } } label: {
+                            HStack(spacing: 0) {
+                                Caps("Day", size: 10, color: Theme.muted)
+                                Spacer()
+                                if let day {
+                                    Caps(day.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)), size: 10, weight: .semibold)
+                                }
                                 Image(systemName: expanded ? "chevron.up" : "chevron.down")
-                                    .font(.system(size: 12, weight: .light))
-                                    .frame(width: 30, height: 24, alignment: .trailing)
+                                    .font(.system(size: 16, weight: .light))
+                                    .frame(width: 44, height: 44, alignment: .trailing)
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(expanded ? "Show week" : "Show month")
+                            .foregroundStyle(Theme.ink)
+                            .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(expanded ? "Show week" : "Show month")
                         if expanded {
-                            DatePicker("Day", selection: Binding(get: { day ?? Date() }, set: { day = $0.startOfDay }), displayedComponents: .date)
-                                .datePickerStyle(.graphical)
-                                .labelsHidden()
-                                .tint(Theme.ink)
+                            MonthPicker(selection: $day)
                         } else {
                             WeekStrip(selection: $day)
                         }
                     }
                 }
                 .padding(.horizontal, Theme.gutter)
-                .padding(.top, 28)
+                .padding(.top, 32)
             }
             StickyFooter {
                 Button(saveTitle, action: onSave).buttonStyle(SharpButtonStyle(kind: .primary))
@@ -207,6 +157,7 @@ struct SaveLookSheet: View {
         .sheet(isPresented: $pickingLookbook) {
             LookbookPickerSheet(lookbooks: lookbooks, selection: $lookbookID) { pickingLookbook = false }
                 .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
                 .presentationCornerRadius(16)
         }
     }
@@ -224,9 +175,8 @@ struct WeekStrip: View {
     }
 
     var body: some View {
-        HStack(spacing: 4) {
-            Button { shift(-7) } label: { Image(systemName: "chevron.left").font(.system(size: 11, weight: .light)) }
-                .buttonStyle(.plain).frame(width: 20)
+        HStack(spacing: 0) {
+            IconButton(systemName: "chevron.left", label: "Previous week") { shift(-7) }
             ForEach(0..<7, id: \.self) { offset in
                 let date = Calendar.current.date(byAdding: .day, value: offset, to: weekStart) ?? weekStart
                 let on = selection.map { Calendar.current.isDate($0, inSameDayAs: date) } ?? false
@@ -234,7 +184,7 @@ struct WeekStrip: View {
                     selection = on ? nil : date.startOfDay
                 } label: {
                     VStack(spacing: 6) {
-                        Caps(date.formatted(.dateTime.weekday(.narrow)), size: 8, color: on ? .white : Theme.muted)
+                        Caps(date.formatted(.dateTime.weekday(.narrow)), size: 9, color: on ? .white : Theme.muted)
                         Text(date.formatted(.dateTime.day())).font(.system(size: 14))
                             .foregroundStyle(on ? Color.white : Theme.ink)
                     }
@@ -245,8 +195,7 @@ struct WeekStrip: View {
                 }
                 .buttonStyle(.plain)
             }
-            Button { shift(7) } label: { Image(systemName: "chevron.right").font(.system(size: 11, weight: .light)) }
-                .buttonStyle(.plain).frame(width: 20)
+            IconButton(systemName: "chevron.right", label: "Next week") { shift(7) }
         }
         .foregroundStyle(Theme.ink)
         .onAppear { if let selection { weekStart = WeekStrip.monday(of: selection) } }
@@ -269,11 +218,11 @@ struct LookbookPickerSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Caps(creating ? "New lookbook" : "Lookbook", size: 10, weight: .semibold).padding(.vertical, 18)
+            Caps(creating ? "New lookbook" : "Lookbook", size: 11, weight: .semibold).padding(.top, 28).padding(.bottom, 14)
             if creating {
                 VStack(alignment: .leading, spacing: 18) {
                     UnderlineField(label: "Name", text: $newName, placeholder: "Paris in spring")
-                    Caps("It will show under Looks → Lookbooks", size: 9, color: Theme.muted)
+                    Caps("It will show under Looks, in Lookbooks", size: 10, color: Theme.muted)
                     Spacer()
                 }
                 .padding(.horizontal, Theme.gutter)
@@ -317,7 +266,7 @@ struct LookbookPickerSheet: View {
             HStack(spacing: 14) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(name).font(.system(size: 15)).foregroundStyle(Theme.ink)
-                    if let detail { Caps(detail, size: 9, color: Theme.muted) }
+                    if let detail { Caps(detail, size: 10, color: Theme.muted) }
                 }
                 Spacer()
                 if selected { Image(systemName: "checkmark").font(.system(size: 13)).foregroundStyle(Theme.ink) }

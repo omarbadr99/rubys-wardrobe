@@ -35,68 +35,76 @@ struct CanvasView: View {
     @Query(sort: \Lookbook.createdAt) private var lookbooks: [Lookbook]
 
     @State private var placed: [Placed] = []
+    /// What the canvas held when it opened, to know if there is anything to lose.
+    @State private var original: [Placed] = []
     @State private var loaded = false
     @State private var showAdd = false
     @State private var swapTarget: SwapTarget?
     @State private var detailsItem: Item?
     @State private var showSave = false
+    @State private var confirmClose = false
     @State private var lookbookID: UUID?
     @State private var day: Date?
 
     private var itemsByID: [UUID: Item] { items.byID }
     private var editingLook: Look? { request.editLookID.flatMap { id in looks.first { $0.uid == id } } }
+    private var saveTitle: String { editingLook == nil ? "Save" : "Update" }
 
     var body: some View {
         VStack(spacing: 0) {
             TopBar {
-                Button { onClose(nil) } label: {
-                    Image(systemName: "xmark").font(.system(size: 15, weight: .light))
-                        .frame(width: 36, height: 36, alignment: .leading)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Close")
+                IconButton(systemName: "xmark", label: "Close", action: close)
             } center: {
-                Button(action: shuffle) {
-                    Image(systemName: "shuffle").font(.system(size: 16, weight: .light))
-                        .frame(width: 44, height: 36)
-                }
-                .buttonStyle(.plain)
-                .disabled(placed.isEmpty)
-                .opacity(placed.isEmpty ? 0.3 : 1)
-                .accessibilityLabel("Shuffle")
+                IconButton(systemName: "shuffle", label: "Shuffle", size: 17, action: shuffle)
+                    .disabled(placed.isEmpty)
+                    .opacity(placed.isEmpty ? 0.3 : 1)
             } trailing: {
-                BarButton(title: editingLook == nil ? "Save" : "Update", color: placed.isEmpty ? Theme.muted : Theme.ink, weight: .semibold) {
+                BarButton(title: saveTitle, color: placed.isEmpty ? Theme.muted : Theme.ink, weight: .semibold) {
                     showSave = true
                 }
                 .disabled(placed.isEmpty)
             }
-            .foregroundStyle(Theme.ink)
 
             canvas
+
+            Button { showAdd = true } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 18, weight: .regular))
+                    .foregroundStyle(Color.white)
+                    .frame(width: 52, height: 52)
+                    .background(Theme.ink)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Add a piece")
+            .padding(.top, 8)
+            .padding(.bottom, 12)
         }
         .background(Theme.bg)
         .onAppear(perform: load)
         .sheet(isPresented: $showAdd) {
-            AddPieceSheet(items: items) { item in
+            PiecePickerSheet(items: items) { item in
                 add(item)
                 showAdd = false
             }
             .presentationDetents([.large])
+            .presentationDragIndicator(.visible)
             .presentationCornerRadius(16)
         }
         .sheet(item: $swapTarget) { target in
             if let index = placed.firstIndex(where: { $0.id == target.id }), let current = itemsByID[placed[index].itemID] {
-                SwapSheet(title: current.categoryDisplay, items: swapOptions(for: current), currentID: current.uid) { item in
+                PiecePickerSheet(items: items, startCategory: current.categoryDisplay, currentID: current.uid) { item in
                     if let i = placed.firstIndex(where: { $0.id == target.id }) { placed[i].itemID = item.uid }
                     swapTarget = nil
                 }
-                .presentationDetents([.height(470), .large])
+                .presentationDetents([.height(520), .large])
+                .presentationDragIndicator(.visible)
                 .presentationCornerRadius(16)
             }
         }
         .sheet(item: $detailsItem) { item in
             PieceDetailsSheet(item: item)
                 .presentationDetents([.medium])
+                .presentationDragIndicator(.visible)
                 .presentationCornerRadius(16)
         }
         .sheet(isPresented: $showSave) {
@@ -104,33 +112,59 @@ struct CanvasView: View {
                 lookbooks: lookbooks,
                 lookbookID: $lookbookID,
                 day: $day,
-                saveTitle: editingLook == nil ? "Save" : "Update"
+                saveTitle: saveTitle
             ) {
                 showSave = false
                 save()
             }
             .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+            .presentationCornerRadius(16)
+        }
+        .sheet(isPresented: $confirmClose) {
+            ChoiceSheet(
+                title: editingLook == nil ? "Save this look?" : "Save your changes?",
+                message: editingLook == nil ? "If you close now, this look will be lost." : "If you close now, your changes will be lost.",
+                choices: [
+                    .init(title: saveTitle, kind: .primary) {
+                        confirmClose = false
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { showSave = true }
+                    },
+                    .init(title: "Discard", kind: .destructive) {
+                        confirmClose = false
+                        onClose(nil)
+                    },
+                    .init(title: "Keep styling") { confirmClose = false },
+                ]
+            )
+            .presentationDetents([.height(320)])
             .presentationCornerRadius(16)
         }
     }
 
     // MARK: - Canvas
 
+    /// The board has the fixed canvas shape, so previews match it exactly.
     private var canvas: some View {
         GeometryReader { geo in
-            let side = min(geo.size.width, geo.size.height) * CanvasMetrics.pieceShare
+            let size = CanvasMetrics.fit(geo.size)
+            let side = size.width * CanvasMetrics.pieceShare
             ZStack {
-                if placed.isEmpty { silhouette }
+                if placed.isEmpty {
+                    OutfitSilhouette(opacity: 0.07)
+                    Caps("Tap + to add a piece", size: 10, color: Theme.muted)
+                        .position(x: size.width / 2, y: size.height * 0.97)
+                }
                 ForEach(placed) { p in
                     if let item = itemsByID[p.itemID] {
                         StoredImage(file: item.thumbFile)
                             .frame(width: side, height: side)
                             .contentShape(Rectangle())
-                            .position(x: p.x * geo.size.width, y: p.y * geo.size.height)
+                            .position(x: p.x * size.width, y: p.y * size.height)
                             .onTapGesture { swapTarget = SwapTarget(id: p.id) }
                             .gesture(
                                 DragGesture(minimumDistance: 4, coordinateSpace: .named("canvas"))
-                                    .onChanged { value in move(p.id, to: value.location, in: geo.size) }
+                                    .onChanged { value in move(p.id, to: value.location, in: size) }
                             )
                             .contextMenu {
                                 Button { detailsItem = item } label: { Label("View details", systemImage: "info.circle") }
@@ -138,35 +172,19 @@ struct CanvasView: View {
                             }
                     }
                 }
-                VStack {
-                    Spacer()
-                    Button { showAdd = true } label: {
-                        Image(systemName: "plus")
-                            .font(.system(size: 18, weight: .regular))
-                            .foregroundStyle(Color.white)
-                            .frame(width: 52, height: 52)
-                            .background(Theme.ink)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Add a piece")
-                    .padding(.bottom, 16)
-                }
             }
+            .frame(width: size.width, height: size.height)
             .coordinateSpace(name: "canvas")
+            .frame(width: geo.size.width, height: geo.size.height)
         }
     }
 
-    /// The faint outfit outline shown only while the canvas is empty.
-    private var silhouette: some View {
-        VStack(spacing: 18) {
-            Image(systemName: "tshirt").font(.system(size: 70, weight: .ultraLight))
-            HStack(spacing: 40) {
-                Image(systemName: "shoe").font(.system(size: 40, weight: .ultraLight))
-                Image(systemName: "handbag").font(.system(size: 40, weight: .ultraLight))
-            }
-            Caps("Tap + to add a piece", size: 9, color: Theme.muted).padding(.top, 10)
+    private func close() {
+        if placed.isEmpty || placed == original {
+            onClose(nil)
+        } else {
+            confirmClose = true
         }
-        .foregroundStyle(Theme.line)
     }
 
     // MARK: - Actions
@@ -182,6 +200,7 @@ struct CanvasView: View {
             day = request.day
             if let id = request.startItemID, let item = itemsByID[id] { add(item) }
         }
+        original = placed
     }
 
     private func add(_ item: Item) {

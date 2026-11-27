@@ -90,7 +90,7 @@ struct LiftingView: View {
             TopBar {
                 BarButton(title: "Cancel", action: onCancel)
             } center: {
-                Caps("Lifting \(min(processed + 1, total)) / \(total)", size: 10, weight: .semibold)
+                Caps("Lifting \(min(processed + 1, total)) / \(total)", size: 11, weight: .semibold)
             } trailing: {
                 EmptyView()
             }

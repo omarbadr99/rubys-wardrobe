@@ -14,7 +14,7 @@ struct PhotoPickerScreen: View {
             TopBar {
                 BarButton(title: "Cancel", action: onCancel)
             } center: {
-                Caps("Photos", size: 10, weight: .semibold)
+                Caps("Photos", size: 11, weight: .semibold)
             } trailing: {
                 EmptyView()
             }

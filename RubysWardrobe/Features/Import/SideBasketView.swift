@@ -29,7 +29,7 @@ struct SideBasketView: View {
             TopBar {
                 BarButton(title: "Cancel", action: onCancel)
             } center: {
-                Caps("\(pieces.count) \(pieces.count == 1 ? "piece" : "pieces")", size: 10, weight: .semibold)
+                Caps("\(pieces.count) \(pieces.count == 1 ? "piece" : "pieces")", size: 11, weight: .semibold)
             } trailing: {
                 EmptyView()
             }
@@ -37,7 +37,7 @@ struct SideBasketView: View {
             HStack(spacing: 0) {
                 VStack(alignment: .leading, spacing: 0) {
                     VStack(alignment: .leading, spacing: 6) {
-                        Caps("My closet  \(closet.count)", size: 10, weight: .semibold)
+                        Caps("My closet  \(closet.count)", size: 11, weight: .semibold)
                         if showHint {
                             Caps("Hold a piece and drag it to your wishlist", size: 8, color: Theme.muted)
                                 .transition(.opacity)

@@ -2,7 +2,7 @@ import SwiftData
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Settings, opened from ··· in the Looks tab. Right now: backup.
+/// Settings, opened from the gear in the Looks tab. Right now: backup.
 struct SettingsView: View {
     var onClose: () -> Void
 
@@ -20,21 +20,16 @@ struct SettingsView: View {
     var body: some View {
         VStack(spacing: 0) {
             TopBar {
-                Button(action: onClose) {
-                    Image(systemName: "chevron.left").font(.system(size: 15, weight: .light)).frame(width: 36, height: 36, alignment: .leading)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Back")
+                IconButton(systemName: "chevron.left", label: "Back", action: onClose)
             } center: {
-                Caps("Settings", size: 10, weight: .semibold)
+                Caps("Settings", size: 11, weight: .semibold)
             } trailing: {
                 EmptyView()
             }
-            .foregroundStyle(Theme.ink)
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    Caps("Backup", size: 9, color: Theme.muted).padding(.top, 18).padding(.bottom, 6)
+                    Caps("Backup", size: 10, color: Theme.muted).padding(.top, 18).padding(.bottom, 6)
                     row("Auto backup") {
                         HStack(spacing: 10) {
                             Text("Every 3 days").font(.system(size: 12)).foregroundStyle(Theme.muted)
@@ -144,7 +139,7 @@ struct SettingsView: View {
     private func value(_ text: String, chevron: Bool) -> some View {
         HStack(spacing: 6) {
             Text(text).font(.system(size: 12)).foregroundStyle(Theme.muted)
-            if chevron { Image(systemName: "chevron.right").font(.system(size: 11, weight: .light)).foregroundStyle(Theme.muted) }
+            if chevron { Image(systemName: "chevron.right").font(.system(size: 16, weight: .light)).foregroundStyle(Theme.muted) }
         }
     }
 }

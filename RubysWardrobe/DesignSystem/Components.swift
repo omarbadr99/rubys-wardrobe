@@ -58,6 +58,16 @@ struct TabPill: View {
 
 enum AppTab { case closet, looks }
 
+/// The caption under a grid tile: "Wishlist" in coral, or an empty line
+/// so every tile keeps the same height.
+struct WishlistCaption: View {
+    let isWishlist: Bool
+
+    var body: some View {
+        Caps(isWishlist ? "Wishlist" : " ", size: 9, weight: .medium, color: Theme.coral)
+    }
+}
+
 /// The selected colour, shown as a sharp chip with ×. Tapping it clears the colour.
 struct ColourTag: View {
     let color: RGB
@@ -65,15 +75,16 @@ struct ColourTag: View {
 
     var body: some View {
         Button(action: onClear) {
-            HStack(spacing: 6) {
-                Circle().fill(color.color).frame(width: 12, height: 12)
+            HStack(spacing: 8) {
+                Circle().fill(color.color).frame(width: 16, height: 16)
                     .overlay(Circle().stroke(Theme.line, lineWidth: 0.5))
-                Image(systemName: "xmark").font(.system(size: 8, weight: .semibold))
+                Image(systemName: "xmark").font(.system(size: 10, weight: .semibold))
             }
             .foregroundStyle(Theme.ink)
-            .padding(.horizontal, 8)
-            .frame(height: 24)
+            .padding(.horizontal, 10)
+            .frame(height: 32)
             .overlay(Rectangle().stroke(Theme.ink, lineWidth: 1))
+            .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -89,7 +100,7 @@ struct UnderlineField: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Caps(label, size: 9, color: Theme.muted)
+            Caps(label, size: 10, color: Theme.muted)
             TextField(placeholder, text: $text)
                 .font(.system(size: 17))
                 .foregroundStyle(Theme.ink)

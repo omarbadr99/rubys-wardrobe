@@ -113,12 +113,13 @@ struct ClosetView: View {
         }
         .overlay(alignment: .bottom) {
             if showPalette && palette.count >= 2 {
+                // Opens and closes at once: no slide, so × feels immediate.
                 PaletteSlider(stops: palette, value: $sliderValue, onPick: { colourFilter = $0 }) {
-                    withAnimation(.easeOut(duration: 0.2)) { showPalette = false }
+                    showPalette = false
                 }
-                .padding(.horizontal, 32)
+                .padding(.horizontal, 24)
                 .padding(.bottom, 96)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .transition(.identity)
             }
         }
         .onChange(of: category) { _, _ in colourFilter = nil }
@@ -128,78 +129,60 @@ struct ClosetView: View {
         .sheet(isPresented: $showFilters) {
             FilterSheet(palette: palette, brands: brandsInTab, colour: $colourFilter, brandFilter: $brandFilter, sort: $sort)
                 .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
                 .presentationCornerRadius(16)
         }
     }
 
-    private var header: some View {
-        HStack(spacing: 14) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 18) {
-                    tabButton(nil, title: "All")
-                    ForEach(categoriesInUse, id: \.self) { c in tabButton(c, title: c) }
-                }
-                .padding(.leading, Theme.gutter)
-                .padding(.trailing, 8)
-            }
-            Button {
-                withAnimation(.easeOut(duration: 0.2)) { searching.toggle() }
-                searchFocused = searching
-                if !searching { query = "" }
-            } label: {
-                Image(systemName: "magnifyingglass").font(.system(size: 15, weight: .light))
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Search")
-            if palette.count >= 2 {
-                Button {
-                    withAnimation(.easeOut(duration: 0.2)) { showPalette.toggle() }
-                } label: {
-                    PaletteDot(stops: palette)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Colour")
-            }
-        }
-        .foregroundStyle(Theme.ink)
-        .padding(.trailing, Theme.gutter)
-        .frame(height: 48)
+    private var tabs: [TabItem<String?>] {
+        [TabItem(id: nil, title: "All")] + categoriesInUse.map { TabItem(id: $0, title: $0) }
     }
 
-    private func tabButton(_ value: String?, title: String) -> some View {
-        let selected = category == value
-        return Button {
-            withAnimation(.easeOut(duration: 0.15)) { category = value }
-        } label: {
-            VStack(spacing: 5) {
-                Caps(title, size: 10, weight: selected ? .semibold : .regular, color: selected ? Theme.ink : Theme.muted)
-                Rectangle().fill(selected ? Theme.ink : Color.clear).frame(height: 1)
+    /// Category tabs centred across the full width, with search and colour
+    /// as 44 point buttons in a row under them.
+    private var header: some View {
+        VStack(spacing: 0) {
+            TabRow(tabs: tabs, selection: $category)
+            HStack(spacing: 0) {
+                Spacer(minLength: 0)
+                IconButton(systemName: "magnifyingglass", label: "Search", size: 17) {
+                    withAnimation(.easeOut(duration: 0.2)) { searching.toggle() }
+                    searchFocused = searching
+                    if !searching { query = "" }
+                }
+                if palette.count >= 2 {
+                    Button {
+                        showPalette.toggle()
+                    } label: {
+                        PaletteDot(stops: palette)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Colour")
+                }
+                Spacer(minLength: 0)
             }
-            .fixedSize()
         }
-        .buttonStyle(.plain)
+        .padding(.top, 12)
     }
 
     private var searchBar: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass").font(.system(size: 13, weight: .light)).foregroundStyle(Theme.muted)
-            TextField("Search by brand", text: $query)
-                .font(.system(size: 13))
-                .focused($searchFocused)
-                .autocorrectionDisabled()
-                .textInputAutocapitalization(.never)
+        SearchField(text: $query, focus: $searchFocused) {
             if let colourFilter {
                 ColourTag(color: colourFilter.color) { self.colourFilter = nil }
             }
             Button { showFilters = true } label: {
                 Image(systemName: "slider.horizontal.3")
-                    .font(.system(size: 13, weight: .light))
+                    .font(.system(size: 16, weight: .light))
                     .foregroundStyle(Theme.ink)
                     .overlay(alignment: .topTrailing) {
                         if filtersActive {
-                            Circle().fill(Theme.ink).frame(width: 5, height: 5).offset(x: 3, y: -2)
+                            Circle().fill(Theme.ink).frame(width: 6, height: 6).offset(x: 4, y: -3)
                         }
                     }
+                    .frame(width: 36, height: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Filters")
@@ -209,21 +192,21 @@ struct ClosetView: View {
                     searching = false
                     searchFocused = false
                 } label: {
-                    Image(systemName: "xmark").font(.system(size: 11)).foregroundStyle(Theme.muted)
+                    Image(systemName: "xmark").font(.system(size: 14, weight: .light)).foregroundStyle(Theme.muted)
+                        .frame(width: 32, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Close search")
             }
         }
-        .padding(.vertical, 10)
-        .overlay(alignment: .bottom) { Rectangle().fill(Theme.line).frame(height: 1) }
-        .padding(.horizontal, Theme.gutter)
-        .padding(.bottom, 6)
+        .padding(.bottom, 8)
     }
 
     private var emptyResults: some View {
         VStack(spacing: 10) {
-            Caps("Nothing matches", size: 10, weight: .medium)
-            Caps("Try another word or colour", size: 9, color: Theme.muted)
+            Caps("Nothing matches", size: 11, weight: .medium)
+            Caps("Try another word or colour", size: 10, color: Theme.muted)
         }
         .frame(maxWidth: .infinity)
         .padding(.top, 120)
@@ -240,7 +223,7 @@ struct ClosetTile: View {
                 .padding(6)
                 .aspectRatio(1, contentMode: .fit)
                 .frame(maxWidth: .infinity)
-            Caps(item.isWishlist ? "Wishlist" : " ", size: 8, color: Theme.muted)
+            WishlistCaption(isWishlist: item.isWishlist)
         }
         .contentShape(Rectangle())
     }
@@ -256,7 +239,7 @@ struct PaletteDot: View {
                 AngularGradient(colors: stops.map(\.color.color) + [stops.first?.color.color ?? Theme.ink], center: .center),
                 lineWidth: 4
             )
-            .frame(width: 17, height: 17)
+            .frame(width: 20, height: 20)
     }
 }
 

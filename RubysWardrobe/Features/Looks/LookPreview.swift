@@ -1,9 +1,19 @@
 import SwiftData
 import SwiftUI
 
-/// Size of a piece on the canvas, as a share of the canvas's shorter side.
+/// The canvas has one fixed shape (width ÷ height), so a look drawn small in
+/// the calendar or a lookbook sits exactly as she arranged it.
 enum CanvasMetrics {
+    static let aspect: CGFloat = 0.6
+    /// Size of a piece, as a share of the canvas width.
     static let pieceShare: CGFloat = 0.38
+
+    /// The largest canvas-shaped size that fits in `space`.
+    static func fit(_ space: CGSize) -> CGSize {
+        guard space.width > 0, space.height > 0 else { return .zero }
+        let width = min(space.width, space.height * aspect)
+        return CGSize(width: width, height: width / aspect)
+    }
 
     /// Where a new piece of this category lands on an empty canvas.
     static func slot(for category: Category) -> CGPoint {
@@ -19,23 +29,37 @@ enum CanvasMetrics {
     }
 }
 
-/// A saved look drawn the way she arranged it on the canvas.
+/// A saved look drawn the way she arranged it on the canvas: same shape,
+/// same places, same piece sizes, scaled to fit and centred.
 struct LookPreview: View {
     let look: Look
     let items: [UUID: Item]
 
     var body: some View {
-        GeometryReader { geo in
-            let side = min(geo.size.width, geo.size.height) * CanvasMetrics.pieceShare
-            ZStack {
-                ForEach(look.orderedPieces) { piece in
-                    if let item = items[piece.itemID] {
-                        StoredImage(file: item.thumbFile)
-                            .frame(width: side, height: side)
-                            .position(x: piece.x * geo.size.width, y: piece.y * geo.size.height)
-                    }
+        CanvasBoard { size in
+            let side = size.width * CanvasMetrics.pieceShare
+            ForEach(look.orderedPieces) { piece in
+                if let item = items[piece.itemID] {
+                    StoredImage(file: item.thumbFile)
+                        .frame(width: side, height: side)
+                        .position(x: piece.x * size.width, y: piece.y * size.height)
                 }
             }
+        }
+    }
+}
+
+/// A canvas-shaped area, fitted and centred in the space it gets. The
+/// content is laid out in the board's own size.
+struct CanvasBoard<Content: View>: View {
+    @ViewBuilder var content: (CGSize) -> Content
+
+    var body: some View {
+        GeometryReader { geo in
+            let size = CanvasMetrics.fit(geo.size)
+            ZStack { content(size) }
+                .frame(width: size.width, height: size.height)
+                .frame(width: geo.size.width, height: geo.size.height)
         }
     }
 }

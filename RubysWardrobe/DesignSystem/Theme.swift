@@ -69,7 +69,7 @@ struct SharpButtonStyle: ButtonStyle {
     }
 }
 
-/// Text-only top bar button (CANCEL, DONE, SELECT ALL).
+/// Text-only top bar button (CANCEL, DONE, SAVE). At least 44 points tall.
 struct BarButton: View {
     let title: String
     var color: Color = Theme.muted
@@ -78,27 +78,76 @@ struct BarButton: View {
 
     var body: some View {
         Button(action: action) {
-            Caps(title, size: 10, weight: weight, color: color)
-                .padding(.vertical, 10)
+            Caps(title, size: 11, weight: weight, color: color)
+                .padding(.horizontal, 8)
+                .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
 }
 
-/// A top bar with a left, centre and right slot, like the Figma screens.
+/// An icon with a 44×44 tap area. Every chevron, arrow and small icon in the
+/// app uses this, so they all share one size.
+struct IconButton: View {
+    let systemName: String
+    let label: String
+    var size: CGFloat = 16
+    var color: Color = Theme.ink
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: size, weight: .light))
+                .foregroundStyle(color)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+}
+
+/// A top bar with a left, centre and right slot. The centre is always truly
+/// centred, whatever the sides hold.
 struct TopBar<Leading: View, Center: View, Trailing: View>: View {
     @ViewBuilder var leading: Leading
     @ViewBuilder var center: Center
     @ViewBuilder var trailing: Trailing
 
     var body: some View {
-        HStack(spacing: 0) {
-            leading.frame(maxWidth: .infinity, alignment: .leading)
-            center.frame(maxWidth: .infinity, alignment: .center)
-            trailing.frame(maxWidth: .infinity, alignment: .trailing)
+        ZStack {
+            center
+            HStack(spacing: 0) {
+                leading
+                Spacer(minLength: 0)
+                trailing
+            }
         }
-        .frame(height: 44)
-        .padding(.horizontal, Theme.gutter)
+        .frame(height: 52)
+        .padding(.horizontal, Theme.gutter - 12)
+        .padding(.top, 8)
+    }
+}
+
+/// An underlined text tab, 44 points tall.
+struct TextTab: View {
+    let title: String
+    let selected: Bool
+    var size: CGFloat = 11
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                Caps(title, size: size, weight: selected ? .semibold : .regular, color: selected ? Theme.ink : Theme.muted)
+                Rectangle().fill(selected ? Theme.ink : Color.clear).frame(height: 1)
+            }
+            .fixedSize()
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }

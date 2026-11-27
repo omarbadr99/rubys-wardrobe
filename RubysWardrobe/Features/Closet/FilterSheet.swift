@@ -37,14 +37,9 @@ struct FilterSheet: View {
             TopBar {
                 EmptyView()
             } center: {
-                Caps("Filters", size: 10, weight: .semibold)
+                Caps("Filters", size: 11, weight: .semibold)
             } trailing: {
-                Button { dismiss() } label: {
-                    Image(systemName: "xmark").font(.system(size: 12)).foregroundStyle(Theme.ink)
-                        .frame(width: 36, height: 36, alignment: .trailing)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Close filters")
+                IconButton(systemName: "xmark", label: "Close filters") { dismiss() }
             }
             .padding(.top, 8)
 
@@ -72,15 +67,7 @@ struct FilterSheet: View {
                     section("Sort by") { EmptyView() } content: {
                         HStack(spacing: 22) {
                             ForEach(ClosetSort.allCases) { option in
-                                Button { draftSort = option } label: {
-                                    VStack(spacing: 5) {
-                                        Caps(option.rawValue, size: 10, weight: draftSort == option ? .semibold : .regular,
-                                             color: draftSort == option ? Theme.ink : Theme.muted)
-                                        Rectangle().fill(draftSort == option ? Theme.ink : Color.clear).frame(height: 1)
-                                    }
-                                    .fixedSize()
-                                }
-                                .buttonStyle(.plain)
+                                TextTab(title: option.rawValue, selected: draftSort == option) { draftSort = option }
                             }
                         }
                     }
@@ -115,11 +102,11 @@ struct FilterSheet: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Caps(title, size: 9, color: Theme.muted)
+                Caps(title, size: 10, color: Theme.muted)
                 Spacer()
                 accessory()
             }
-            .frame(minHeight: 24)
+            .frame(minHeight: 44)
             content()
         }
     }
@@ -131,7 +118,7 @@ struct FilterSheet: View {
         } label: {
             Caps(brand, size: 10, weight: .medium, color: on ? .white : Theme.ink)
                 .padding(.horizontal, 12)
-                .frame(height: 32)
+                .frame(height: 36)
                 .background(on ? Theme.ink : Theme.bg)
                 .overlay(Rectangle().stroke(Theme.ink, lineWidth: 1))
         }

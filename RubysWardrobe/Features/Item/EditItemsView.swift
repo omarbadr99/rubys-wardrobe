@@ -39,7 +39,7 @@ struct EditItemsView: View {
             TopBar {
                 BarButton(title: mode == .edit ? "Cancel" : "Skip") { onClose() }
             } center: {
-                Caps(items.count > 1 ? "\(index + 1) / \(items.count)" : (mode == .edit ? "Edit" : "Details"), size: 10, weight: .semibold)
+                Caps(items.count > 1 ? "\(index + 1) / \(items.count)" : (mode == .edit ? "Edit" : "Details"), size: 11, weight: .semibold)
             } trailing: {
                 if mode == .edit && onDelete != nil {
                     BarButton(title: "Delete", color: Theme.coral) { confirmDelete = true }
@@ -148,7 +148,7 @@ struct CategoryPicker: View {
                         .id(c.name)
                     }
                     Button { creating = true } label: {
-                        Caps("+ New", size: 10, weight: .semibold)
+                        Caps("+ New", size: 11, weight: .semibold)
                             .padding(.horizontal, 10)
                             .frame(height: 26)
                             .overlay(Rectangle().stroke(Theme.ink, lineWidth: 1))
@@ -183,7 +183,7 @@ struct NewCategorySheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
-            Caps("New category", size: 10, weight: .semibold)
+            Caps("New category", size: 11, weight: .semibold)
                 .frame(maxWidth: .infinity)
                 .padding(.top, 24)
             UnderlineField(label: "Name", text: $name, placeholder: "Knit vests")
