@@ -55,6 +55,7 @@ struct CalendarTab: View {
 
     @State private var month: Date = MonthGrid.start(of: Date())
     @State private var forward = true
+    @State private var pickingMonth = false
     @State private var selectedDay: DaySelection?
     @State private var openLook: Look?
 
@@ -69,7 +70,7 @@ struct CalendarTab: View {
     var body: some View {
         let byID = items.byID
         VStack(spacing: 0) {
-            MonthHeader(month: month) { shiftMonth($0) }
+            MonthHeader(month: month, minMonth: Joined.month, onTitle: { pickingMonth = true }, onShift: { shiftMonth($0) })
                 .padding(.horizontal, Theme.gutter - 12)
                 .padding(.top, 4)
             WeekdayLetters()
@@ -90,6 +91,17 @@ struct CalendarTab: View {
             .clipped()
         }
         .simultaneousGesture(monthSwipe { shiftMonth($0) })
+        .onAppear { if month < Joined.month { month = Joined.month } }
+        .sheet(isPresented: $pickingMonth) {
+            MonthYearSheet(selected: month, minMonth: Joined.month) { picked in
+                pickingMonth = false
+                forward = picked > month
+                withAnimation(.easeInOut(duration: 0.25)) { month = max(MonthGrid.start(of: picked), Joined.month) }
+            }
+            .presentationDetents([.height(440)])
+            .presentationDragIndicator(.visible)
+            .presentationCornerRadius(16)
+        }
         .sheet(item: $selectedDay) { sel in
             DaySheet(day: sel.id, look: look(on: sel.id), items: byID,
                      onCreate: {
@@ -131,7 +143,14 @@ struct CalendarTab: View {
             ForEach(rows.indices, id: \.self) { r in
                 HStack(spacing: 0) {
                     ForEach(0..<7, id: \.self) { c in
-                        if let day = rows[r][c] {
+                        if let day = rows[r][c], !Joined.allows(day) {
+                            Text(day.formatted(.dateTime.day()))
+                                .font(.system(size: 12))
+                                .foregroundStyle(Theme.line)
+                                .padding(.top, 6)
+                                .frame(maxWidth: .infinity, alignment: .top)
+                                .frame(height: height, alignment: .top)
+                        } else if let day = rows[r][c] {
                             dayCell(day, look: look(on: day), items: byID)
                                 .frame(maxWidth: .infinity)
                                 .frame(height: height)
@@ -171,8 +190,10 @@ struct CalendarTab: View {
     }
 
     private func shiftMonth(_ by: Int) {
+        let next = MonthGrid.shift(month, by: by)
+        guard next >= Joined.month else { return }
         forward = by > 0
-        withAnimation(.easeInOut(duration: 0.25)) { month = MonthGrid.shift(month, by: by) }
+        withAnimation(.easeInOut(duration: 0.25)) { month = next }
     }
 }
 

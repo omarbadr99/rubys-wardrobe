@@ -1,3 +1,4 @@
+import SwiftData
 import SwiftUI
 
 /// One tab in a `TabRow`.
@@ -147,19 +148,135 @@ enum MonthGrid {
     }
 }
 
-/// "‹  DECEMBER 2026  ›" with 44 point arrows.
+/// When she started: the day her first piece was added. The calendar does
+/// not go back before that month, and earlier days cannot be planned.
+enum Joined {
+    static let key = "joinedAt"
+
+    static var date: Date {
+        let t = UserDefaults.standard.double(forKey: key)
+        return t > 0 ? Date(timeIntervalSince1970: t).startOfDay : Date().startOfDay
+    }
+
+    static var month: Date { MonthGrid.start(of: date) }
+
+    static func allows(_ day: Date) -> Bool { day.startOfDay >= date }
+
+    /// Called at launch and after a restore: the earliest of what is stored,
+    /// her first piece, any planned day, and today.
+    @MainActor
+    static func update(_ context: ModelContext) {
+        var firstItem = FetchDescriptor<Item>(sortBy: [SortDescriptor(\.createdAt)])
+        firstItem.fetchLimit = 1
+        let itemDate = (try? context.fetch(firstItem))?.first?.createdAt
+        let lookDays = ((try? context.fetch(FetchDescriptor<Look>())) ?? []).compactMap(\.day)
+        let stored = UserDefaults.standard.double(forKey: key)
+        let candidates = [itemDate, lookDays.min(), stored > 0 ? Date(timeIntervalSince1970: stored) : nil, Date()]
+        if let earliest = candidates.compactMap({ $0 }).min() {
+            UserDefaults.standard.set(earliest.startOfDay.timeIntervalSince1970, forKey: key)
+        }
+    }
+}
+
+/// "‹  DECEMBER 2026  ›" with 44 point arrows. Tap the month to jump.
 struct MonthHeader: View {
     let month: Date
+    var minMonth: Date? = nil
+    var onTitle: (() -> Void)? = nil
     var onShift: (Int) -> Void
+
+    private var atStart: Bool { minMonth.map { month <= $0 } ?? false }
 
     var body: some View {
         HStack(spacing: 0) {
             IconButton(systemName: "chevron.left", label: "Previous month") { onShift(-1) }
+                .disabled(atStart)
+                .opacity(atStart ? 0.2 : 1)
             Spacer(minLength: 0)
-            Caps(month.formatted(.dateTime.month(.wide).year()), size: 11, weight: .semibold)
+            if let onTitle {
+                Button(action: onTitle) {
+                    HStack(spacing: 6) {
+                        Caps(month.formatted(.dateTime.month(.wide).year()), size: 11, weight: .semibold)
+                        Image(systemName: "chevron.down").font(.system(size: 10, weight: .regular)).foregroundStyle(Theme.ink)
+                    }
+                    .padding(.horizontal, 12)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Choose month")
+            } else {
+                Caps(month.formatted(.dateTime.month(.wide).year()), size: 11, weight: .semibold)
+            }
             Spacer(minLength: 0)
             IconButton(systemName: "chevron.right", label: "Next month") { onShift(1) }
         }
+    }
+}
+
+/// Tap the month title: pick a year with the arrows, then a month.
+struct MonthYearSheet: View {
+    let selected: Date
+    let minMonth: Date
+    var onPick: (Date) -> Void
+
+    @State private var year: Int
+    private let cal = MonthGrid.calendar
+
+    init(selected: Date, minMonth: Date, onPick: @escaping (Date) -> Void) {
+        self.selected = selected
+        self.minMonth = minMonth
+        self.onPick = onPick
+        _year = State(initialValue: MonthGrid.calendar.component(.year, from: selected))
+    }
+
+    private var minYear: Int { cal.component(.year, from: minMonth) }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                IconButton(systemName: "chevron.left", label: "Previous year") { year -= 1 }
+                    .disabled(year <= minYear)
+                    .opacity(year <= minYear ? 0.2 : 1)
+                Spacer(minLength: 0)
+                Caps(String(year), size: 13, weight: .semibold)
+                Spacer(minLength: 0)
+                IconButton(systemName: "chevron.right", label: "Next year") { year += 1 }
+            }
+            .padding(.horizontal, Theme.gutter - 12)
+            .padding(.top, 24)
+
+            let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 3)
+            LazyVGrid(columns: columns, spacing: 8) {
+                ForEach(1...12, id: \.self) { m in
+                    let date = cal.date(from: DateComponents(year: year, month: m, day: 1)) ?? selected
+                    let isSelected = cal.isDate(date, equalTo: selected, toGranularity: .month)
+                    let isNow = cal.isDate(date, equalTo: Date(), toGranularity: .month)
+                    let allowed = date >= minMonth
+                    Button { onPick(date) } label: {
+                        Caps(cal.shortMonthSymbols[m - 1], size: 11, weight: isSelected ? .semibold : .regular,
+                             color: isSelected ? .white : Theme.ink)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 52)
+                            .background(isSelected ? Theme.ink : Color.clear)
+                            .overlay(Rectangle().stroke(isNow && !isSelected ? Theme.ink : Theme.line, lineWidth: 1))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!allowed)
+                    .opacity(allowed ? 1 : 0.25)
+                }
+            }
+            .padding(.horizontal, Theme.gutter)
+            .padding(.top, 12)
+
+            Spacer(minLength: 0)
+            StickyFooter {
+                Button("This month") { onPick(MonthGrid.start(of: Date())) }
+                    .buttonStyle(SharpButtonStyle(kind: .secondary))
+            }
+        }
+        .background(Theme.bg)
     }
 }
 
@@ -188,7 +305,7 @@ struct MonthPicker: View {
 
     var body: some View {
         VStack(spacing: 4) {
-            MonthHeader(month: month) { shift($0) }
+            MonthHeader(month: month, minMonth: Joined.month, onShift: { shift($0) })
             WeekdayLetters()
             let cells = MonthGrid.cells(for: month)
             let columns = Array(repeating: GridItem(.flexible(), spacing: 0), count: 7)
@@ -197,10 +314,11 @@ struct MonthPicker: View {
                     if let day {
                         let on = selection.map { MonthGrid.calendar.isDate($0, inSameDayAs: day) } ?? false
                         let today = MonthGrid.calendar.isDateInToday(day)
+                        let allowed = Joined.allows(day)
                         Button { selection = on ? nil : day.startOfDay } label: {
                             Text(day.formatted(.dateTime.day()))
                                 .font(.system(size: 14, weight: today ? .semibold : .regular))
-                                .foregroundStyle(on ? Color.white : Theme.ink)
+                                .foregroundStyle(on ? Color.white : (allowed ? Theme.ink : Theme.line))
                                 .frame(width: 40, height: 40)
                                 .background(on ? Theme.ink : Color.clear)
                                 .overlay(Rectangle().stroke(today && !on ? Theme.line : Color.clear, lineWidth: 1))
@@ -208,6 +326,7 @@ struct MonthPicker: View {
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .disabled(!allowed)
                     } else {
                         Color.clear.frame(height: 44)
                     }
@@ -219,7 +338,9 @@ struct MonthPicker: View {
     }
 
     private func shift(_ by: Int) {
-        withAnimation(.easeOut(duration: 0.2)) { month = MonthGrid.shift(month, by: by) }
+        let next = MonthGrid.shift(month, by: by)
+        guard next >= Joined.month else { return }
+        withAnimation(.easeOut(duration: 0.2)) { month = next }
     }
 }
 

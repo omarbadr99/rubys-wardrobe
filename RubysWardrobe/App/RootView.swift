@@ -76,8 +76,12 @@ struct RootView: View {
                 if let message { app.say(message) }
             }
         }
+        .onAppear { Joined.update(context) }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { BackupService.autoBackupIfDue(context) }
+            if phase == .active {
+                Joined.update(context)
+                BackupService.autoBackupIfDue(context)
+            }
         }
         .fullScreenCover(item: $importBatch) { _ in
             ImportFlowView { message in

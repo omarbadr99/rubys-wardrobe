@@ -249,6 +249,7 @@ enum BackupService {
             look.pieces = l.pieces.map { LookPiece(itemID: $0.itemID, x: $0.x, y: $0.y, order: $0.order) }
         }
         try context.save()
+        Joined.update(context)
         return file.items.count
     }
 }

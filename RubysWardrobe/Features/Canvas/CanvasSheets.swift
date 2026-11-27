@@ -176,17 +176,21 @@ struct WeekStrip: View {
 
     var body: some View {
         HStack(spacing: 0) {
+            let atStart = weekStart <= WeekStrip.monday(of: Joined.date)
             IconButton(systemName: "chevron.left", label: "Previous week") { shift(-7) }
+                .disabled(atStart)
+                .opacity(atStart ? 0.2 : 1)
             ForEach(0..<7, id: \.self) { offset in
                 let date = Calendar.current.date(byAdding: .day, value: offset, to: weekStart) ?? weekStart
                 let on = selection.map { Calendar.current.isDate($0, inSameDayAs: date) } ?? false
+                let allowed = Joined.allows(date)
                 Button {
                     selection = on ? nil : date.startOfDay
                 } label: {
                     VStack(spacing: 6) {
                         Caps(date.formatted(.dateTime.weekday(.narrow)), size: 9, color: on ? .white : Theme.muted)
                         Text(date.formatted(.dateTime.day())).font(.system(size: 14))
-                            .foregroundStyle(on ? Color.white : Theme.ink)
+                            .foregroundStyle(on ? Color.white : (allowed ? Theme.ink : Theme.line))
                     }
                     .frame(maxWidth: .infinity)
                     .frame(height: 52)
@@ -194,6 +198,7 @@ struct WeekStrip: View {
                     .overlay(Rectangle().stroke(Calendar.current.isDateInToday(date) && !on ? Theme.line : Color.clear, lineWidth: 1))
                 }
                 .buttonStyle(.plain)
+                .disabled(!allowed)
             }
             IconButton(systemName: "chevron.right", label: "Next week") { shift(7) }
         }
