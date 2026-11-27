@@ -53,57 +53,113 @@ struct CalendarTab: View {
     @Query private var looks: [Look]
     @Query private var items: [Item]
 
-    @State private var month: Date = MonthGrid.start(of: Date())
-    @State private var forward = true
-    @State private var pickingMonth = false
+    @State private var choosingMonth: MonthChoice?
+    @State private var jumpTarget: Date?
+    @State private var todayVisible = true
     @State private var selectedDay: DaySelection?
     @State private var openLook: Look?
 
     struct DaySelection: Identifiable { let id: Date }
+    struct MonthChoice: Identifiable { let id: Date }
 
-    private func look(on day: Date) -> Look? {
-        looks.filter { $0.day.map { MonthGrid.calendar.isDate($0, inSameDayAs: day) } ?? false }
-            .sorted { $0.createdAt > $1.createdAt }
-            .first
+    private var thisMonth: Date { MonthGrid.start(of: Date()) }
+    /// How far ahead the calendar runs.
+    private static let monthsAhead = 24
+
+    /// Every month from when she joined to two years from now.
+    private var months: [Date] {
+        let start = Joined.month
+        let end = MonthGrid.shift(MonthGrid.start(of: Date()), by: Self.monthsAhead)
+        var list: [Date] = []
+        var m = start
+        while m <= end {
+            list.append(m)
+            m = MonthGrid.shift(m, by: 1)
+        }
+        return list
+    }
+
+    /// The newest look on each day.
+    private var looksByDay: [Date: Look] {
+        var map: [Date: Look] = [:]
+        for look in looks {
+            guard let day = look.day?.startOfDay else { continue }
+            if let existing = map[day], existing.createdAt > look.createdAt { continue }
+            map[day] = look
+        }
+        return map
     }
 
     var body: some View {
         let byID = items.byID
+        let byDay = looksByDay
         VStack(spacing: 0) {
-            MonthHeader(month: month, minMonth: Joined.month, onTitle: { pickingMonth = true }, onShift: { shiftMonth($0) })
-                .padding(.horizontal, Theme.gutter - 12)
-                .padding(.top, 4)
             WeekdayLetters()
                 .padding(.horizontal, 12)
-            GeometryReader { geo in
-                ScrollView {
-                    monthGrid(byID, width: geo.size.width - 24)
-                        .id(month)
-                        .transition(.asymmetric(
-                            insertion: .move(edge: forward ? .trailing : .leading).combined(with: .opacity),
-                            removal: .move(edge: forward ? .leading : .trailing).combined(with: .opacity)
-                        ))
+                .padding(.top, 4)
+                .overlay(alignment: .bottom) { Rectangle().fill(Theme.line).frame(height: 1) }
+            GeometryReader { outer in
+                let cellWidth = (outer.size.width - 24) / 7
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(spacing: 0) {
+                            ForEach(months, id: \.self) { month in
+                                monthBlock(month, cellWidth: cellWidth, byDay: byDay, items: byID)
+                                    .id(month)
+                            }
+                        }
                         .padding(.horizontal, 12)
-                        .padding(.bottom, 110)
+                        .padding(.bottom, 140)
+                    }
+                    .scrollIndicators(.hidden)
+                    .coordinateSpace(name: "calendar")
+                    .onPreferenceChange(TodayFrameKey.self) { frame in
+                        let visible = frame.map { $0.maxY > 0 && $0.minY < outer.size.height } ?? false
+                        if visible != todayVisible {
+                            withAnimation(.easeOut(duration: 0.2)) { todayVisible = visible }
+                        }
+                    }
+                    .onAppear {
+                        DispatchQueue.main.async { proxy.scrollTo(thisMonth, anchor: .top) }
+                    }
+                    .onChange(of: jumpTarget) { _, target in
+                        guard let target else { return }
+                        withAnimation(.easeInOut(duration: 0.35)) { proxy.scrollTo(target, anchor: .top) }
+                        jumpTarget = nil
+                    }
                 }
-                .scrollIndicators(.hidden)
             }
             .clipped()
         }
-        .simultaneousGesture(monthSwipe { shiftMonth($0) })
-        .onAppear { if month < Joined.month { month = Joined.month } }
-        .sheet(isPresented: $pickingMonth) {
-            MonthYearSheet(selected: month, minMonth: Joined.month) { picked in
-                pickingMonth = false
-                forward = picked > month
-                withAnimation(.easeInOut(duration: 0.25)) { month = max(MonthGrid.start(of: picked), Joined.month) }
+        .overlay(alignment: .bottomLeading) {
+            if !todayVisible {
+                Button { jumpTarget = thisMonth } label: {
+                    Caps("Today", size: 11, weight: .semibold)
+                        .padding(.horizontal, 16)
+                        .frame(height: 40)
+                        .background(Theme.bg)
+                        .overlay(Rectangle().stroke(Theme.ink, lineWidth: 1))
+                        .shadow(color: .black.opacity(0.08), radius: 10, y: 3)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.leading, Theme.gutter)
+                .padding(.bottom, 92)
+                .transition(.opacity)
+            }
+        }
+        .sheet(item: $choosingMonth) { choice in
+            MonthYearSheet(selected: choice.id, minMonth: Joined.month) { picked in
+                choosingMonth = nil
+                let target = max(MonthGrid.start(of: picked), Joined.month)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { jumpTarget = target }
             }
             .presentationDetents([.height(440)])
             .presentationDragIndicator(.visible)
             .presentationCornerRadius(16)
         }
         .sheet(item: $selectedDay) { sel in
-            DaySheet(day: sel.id, look: look(on: sel.id), items: byID,
+            DaySheet(day: sel.id, look: byDay[sel.id], items: byID,
                      onCreate: {
                         selectedDay = nil
                         app.canvasRequest = CanvasRequest(day: sel.id)
@@ -133,13 +189,26 @@ struct CalendarTab: View {
         }
     }
 
-    /// Tall cells, so each look is easy to see; the month scrolls.
-    private func monthGrid(_ byID: [UUID: Item], width: CGFloat) -> some View {
+    /// The month's name (tap it to jump anywhere), then its weeks.
+    private func monthBlock(_ month: Date, cellWidth: CGFloat, byDay: [Date: Look], items: [UUID: Item]) -> some View {
         let cells = MonthGrid.cells(for: month)
         let padded = cells + Array(repeating: nil, count: (7 - cells.count % 7) % 7)
         let rows = stride(from: 0, to: padded.count, by: 7).map { Array(padded[$0..<$0 + 7]) }
-        let height = max(80, (width / 7) * 1.75)
+        let height = max(80, cellWidth * 1.75)
         return VStack(spacing: 0) {
+            Button { choosingMonth = MonthChoice(id: month) } label: {
+                HStack(spacing: 6) {
+                    Caps(month.formatted(.dateTime.month(.wide).year()), size: 11, weight: .semibold)
+                    Image(systemName: "chevron.down").font(.system(size: 10)).foregroundStyle(Theme.ink)
+                }
+                .padding(.horizontal, 12)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Choose month, \(month.formatted(.dateTime.month(.wide).year()))")
+            .padding(.top, 18)
+            .padding(.bottom, 4)
             ForEach(rows.indices, id: \.self) { r in
                 HStack(spacing: 0) {
                     ForEach(0..<7, id: \.self) { c in
@@ -151,7 +220,7 @@ struct CalendarTab: View {
                                 .frame(maxWidth: .infinity, alignment: .top)
                                 .frame(height: height, alignment: .top)
                         } else if let day = rows[r][c] {
-                            dayCell(day, look: look(on: day), items: byID)
+                            dayCell(day, look: byDay[day.startOfDay], items: items)
                                 .frame(maxWidth: .infinity)
                                 .frame(height: height)
                                 .contentShape(Rectangle())
@@ -166,9 +235,10 @@ struct CalendarTab: View {
         }
     }
 
+    @ViewBuilder
     private func dayCell(_ day: Date, look: Look?, items: [UUID: Item]) -> some View {
         let isToday = MonthGrid.calendar.isDateInToday(day)
-        return VStack(spacing: 2) {
+        let cell = VStack(spacing: 2) {
             Text(day.formatted(.dateTime.day()))
                 .font(.system(size: 12, weight: isToday ? .semibold : .regular))
                 .foregroundStyle(isToday ? Color.white : Theme.ink)
@@ -187,13 +257,23 @@ struct CalendarTab: View {
             .padding(.horizontal, 1)
             .padding(.bottom, 4)
         }
+        if isToday {
+            // Reports where today sits, so the Today button shows only when it is off screen.
+            cell
+                .background(GeometryReader { geo in
+                    Color.clear.preference(key: TodayFrameKey.self, value: geo.frame(in: .named("calendar")))
+                })
+        } else {
+            cell
+        }
     }
+}
 
-    private func shiftMonth(_ by: Int) {
-        let next = MonthGrid.shift(month, by: by)
-        guard next >= Joined.month else { return }
-        forward = by > 0
-        withAnimation(.easeInOut(duration: 0.25)) { month = next }
+/// Where today's cell is in the calendar scroll (nil when it is not drawn).
+private struct TodayFrameKey: PreferenceKey {
+    static let defaultValue: CGRect? = nil
+    static func reduce(value: inout CGRect?, nextValue: () -> CGRect?) {
+        if let next = nextValue() { value = next }
     }
 }
 
