@@ -100,7 +100,7 @@ struct ClosetView: View {
                 } else {
                     LazyVGrid(columns: columns, spacing: 14) {
                         ForEach(shown) { item in
-                            NavigationLink(value: item) { ClosetTile(item: item) }
+                            NavigationLink(value: Route.item(item)) { ClosetTile(item: item) }
                                 .buttonStyle(.plain)
                         }
                     }

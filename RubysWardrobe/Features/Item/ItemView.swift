@@ -1,9 +1,10 @@
 import SwiftData
 import SwiftUI
 
-/// One piece, in one screen: its category (and brand) on top, the piece as
-/// large as it can be, worn details once she has worn it, and a strip of her
-/// other pieces at the bottom to move between them.
+/// One piece, in one screen: its category in the bar, the piece as large as
+/// it can be, worn details once she has worn it, and an endless strip of
+/// all her pieces. Swiping the big image or the strip moves between pieces;
+/// the piece in the centre of the strip is always the one shown.
 struct ItemView: View {
     var onDelete: (Item) -> Void
 
@@ -11,12 +12,30 @@ struct ItemView: View {
     @Environment(AppState.self) private var app
     @Query private var looks: [Look]
     @Query(sort: \Item.createdAt, order: .reverse) private var items: [Item]
-    @State private var current: Item
+
+    /// Both scrollers index a long virtual list (the pieces repeated), so
+    /// they never run out. The piece is `items[index % items.count]`.
+    @State private var pagePosition: Int?
+    @State private var stripPosition: Int?
+    @State private var ready = false
     @State private var editing = false
+    private let opened: Item
+    private let copies = 200
+    private let thumb: CGFloat = 52
 
     init(item: Item, onDelete: @escaping (Item) -> Void) {
         self.onDelete = onDelete
-        _current = State(initialValue: item)
+        self.opened = item
+    }
+
+    private var total: Int { items.count * copies }
+
+    private func piece(at index: Int) -> Item { items[index % items.count] }
+
+    /// The piece on screen.
+    private var current: Item {
+        guard !items.isEmpty, let p = pagePosition ?? stripPosition else { return opened }
+        return piece(at: p)
     }
 
     var body: some View {
@@ -26,26 +45,26 @@ struct ItemView: View {
             TopBar {
                 IconButton(systemName: "chevron.left", label: "Back") { dismiss() }
             } center: {
-                if item.isWishlist {
-                    Caps("Wishlist", size: 11, weight: .semibold, color: Theme.coral)
+                VStack(spacing: 4) {
+                    Caps(item.categoryDisplay, size: 11, weight: .semibold)
+                    if item.isWishlist {
+                        Caps("Wishlist", size: 9, weight: .medium, color: Theme.coral)
+                    } else if !item.brand.isEmpty {
+                        Caps(item.brand, size: 9, color: Theme.muted)
+                    }
                 }
+                .padding(.horizontal, 52)
             } trailing: {
                 IconButton(systemName: "pencil", label: "Edit") { editing = true }
             }
 
-            VStack(spacing: 6) {
-                Caps(item.categoryDisplay, size: 12, weight: .semibold)
-                if !item.brand.isEmpty { Caps(item.brand, size: 10, color: Theme.muted) }
+            if items.isEmpty {
+                StoredImage(file: opened.imageFile)
+                    .padding(16)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                pager.opacity(ready ? 1 : 0)
             }
-            .multilineTextAlignment(.center)
-            .padding(.horizontal, Theme.gutter)
-            .padding(.top, 4)
-
-            StoredImage(file: item.imageFile)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .id(item.uid)
 
             if stats.times > 0 {
                 HStack(spacing: 28) {
@@ -62,9 +81,9 @@ struct ItemView: View {
                         Caps("Worn with", size: 10, color: Theme.muted).padding(.horizontal, Theme.gutter)
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 10) {
-                                ForEach(partners) { piece in
-                                    Button { select(piece) } label: {
-                                        StoredImage(file: piece.thumbFile).frame(width: 64, height: 64)
+                                ForEach(partners) { partner in
+                                    Button { jump(to: partner) } label: {
+                                        StoredImage(file: partner.thumbFile).frame(width: 64, height: 64)
                                     }
                                     .buttonStyle(.plain)
                                 }
@@ -78,7 +97,7 @@ struct ItemView: View {
 
             if items.count > 1 {
                 Rectangle().fill(Theme.line).frame(height: 1)
-                closetStrip(selected: item)
+                strip.opacity(ready ? 1 : 0)
             }
 
             StickyFooter { bottomButtons(item) }
@@ -90,47 +109,99 @@ struct ItemView: View {
                 ToastView(text: toast).padding(.bottom, 80)
             }
         }
+        .sensoryFeedback(.selection, trigger: item.uid)
+        .onAppear(perform: start)
+        .onChange(of: pagePosition) { _, p in
+            guard let p, p != stripPosition else { return }
+            withAnimation(.easeOut(duration: 0.25)) { stripPosition = p }
+        }
+        .onChange(of: stripPosition) { _, p in
+            guard let p, p != pagePosition else { return }
+            pagePosition = p
+        }
+        .onChange(of: items.count) { _, _ in recentre(on: item) }
         .fullScreenCover(isPresented: $editing) {
-            EditItemsView(items: [current], mode: .edit, onDelete: { deleted in
+            EditItemsView(items: [item], mode: .edit, onDelete: { deleted in
                 editing = false
                 onDelete(deleted)
             }, onClose: { editing = false })
         }
     }
 
-    /// Her other pieces, small, newest first. Tap one to view it.
-    private func closetStrip(selected: Item) -> some View {
-        ScrollViewReader { proxy in
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 4) {
-                    ForEach(items) { piece in
-                        let isCurrent = piece.uid == selected.uid
-                        Button { select(piece) } label: {
-                            StoredImage(file: piece.thumbFile)
-                                .padding(4)
-                                .frame(width: 52, height: 52)
-                                .overlay(alignment: .bottom) {
-                                    Rectangle().fill(isCurrent ? Theme.ink : Color.clear).frame(height: 1)
-                                }
-                                .opacity(isCurrent ? 1 : 0.5)
-                        }
-                        .buttonStyle(.plain)
-                        .id(piece.uid)
-                    }
+    // MARK: - Scrollers
+
+    /// The big image: one piece per page, swipe for the next or previous.
+    private var pager: some View {
+        ScrollView(.horizontal) {
+            LazyHStack(spacing: 0) {
+                ForEach(0..<total, id: \.self) { i in
+                    StoredImage(file: piece(at: i).imageFile)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
+                        .containerRelativeFrame([.horizontal, .vertical])
                 }
-                .padding(.horizontal, Theme.gutter - 4)
-                .padding(.vertical, 6)
             }
-            .onAppear { proxy.scrollTo(selected.uid, anchor: .center) }
-            .onChange(of: selected.uid) { _, id in
-                withAnimation(.easeInOut(duration: 0.2)) { proxy.scrollTo(id, anchor: .center) }
-            }
+            .scrollTargetLayout()
         }
+        .scrollIndicators(.hidden)
+        .scrollTargetBehavior(.paging)
+        .scrollPosition(id: $pagePosition)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func select(_ piece: Item) {
-        withAnimation(.easeInOut(duration: 0.18)) { current = piece }
+    /// Every piece, small, endlessly. The one in the centre is selected.
+    private var strip: some View {
+        GeometryReader { geo in
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: 6) {
+                    ForEach(0..<total, id: \.self) { i in
+                        Button {
+                            withAnimation(.easeOut(duration: 0.25)) { stripPosition = i }
+                        } label: {
+                            StoredImage(file: piece(at: i).thumbFile)
+                                .padding(4)
+                                .frame(width: thumb, height: thumb)
+                                .opacity(i == stripPosition ? 1 : 0.4)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .scrollTargetLayout()
+            }
+            .scrollIndicators(.hidden)
+            .contentMargins(.horizontal, max(0, (geo.size.width - thumb) / 2), for: .scrollContent)
+            .scrollTargetBehavior(.viewAligned)
+            .scrollPosition(id: $stripPosition, anchor: .center)
+        }
+        .frame(height: thumb + 14)
     }
+
+    // MARK: - Moving between pieces
+
+    /// Opens on the tapped piece, in the middle of the endless list.
+    private func start() {
+        guard !ready else { return }
+        recentre(on: opened)
+        DispatchQueue.main.async { ready = true }
+    }
+
+    private func recentre(on item: Item) {
+        guard !items.isEmpty else { return }
+        let index = items.firstIndex { $0.uid == item.uid } ?? 0
+        let middle = (copies / 2) * items.count + index
+        pagePosition = middle
+        stripPosition = middle
+    }
+
+    /// From Worn with: the nearest copy of that piece.
+    private func jump(to target: Item) {
+        guard let index = items.firstIndex(where: { $0.uid == target.uid }) else { return }
+        let base = ((pagePosition ?? 0) / items.count) * items.count
+        withAnimation(.easeOut(duration: 0.25)) { stripPosition = base + index }
+    }
+
+    // MARK: - Pieces of the screen
 
     @ViewBuilder
     private func bottomButtons(_ item: Item) -> some View {

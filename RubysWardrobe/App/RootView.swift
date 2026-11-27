@@ -8,7 +8,7 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     @State private var tab: AppTab = .closet
-    @State private var path: [Item] = []
+    @State private var path: [Route] = []
     @State private var showPlusMenu = false
     @State private var importBatch: ImportBatch?
 
@@ -23,8 +23,18 @@ struct RootView: View {
                         LooksView()
                     }
                 }
-                .navigationDestination(for: Item.self) { item in
-                    ItemView(item: item, onDelete: delete)
+                .navigationDestination(for: Route.self) { route in
+                    Group {
+                        switch route {
+                        case .item(let item):
+                            ItemView(item: item, onDelete: delete)
+                        case .settings:
+                            SettingsView { if !path.isEmpty { path.removeLast() } }
+                        case .lookbook(let book):
+                            LookbookPage(book: book) { if !path.isEmpty { path.removeLast() } }
+                        }
+                    }
+                    .toolbar(.hidden, for: .navigationBar)
                 }
             }
 
@@ -90,6 +100,13 @@ struct RootView: View {
             app.say("Piece deleted")
         }
     }
+}
+
+/// Pages that slide in from the right (and swipe back from the left edge).
+enum Route: Hashable {
+    case item(Item)
+    case settings
+    case lookbook(Lookbook)
 }
 
 /// One run of the add-pieces flow.

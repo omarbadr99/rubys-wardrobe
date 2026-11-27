@@ -7,7 +7,6 @@ struct LooksView: View {
     enum Tab: String, CaseIterable { case calendar = "Calendar", lookbooks = "Lookbooks", wishlist = "Wishlist" }
 
     @State private var tab: Tab = .calendar
-    @State private var showSettings = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -22,7 +21,15 @@ struct LooksView: View {
                     }
                 }
             } trailing: {
-                IconButton(systemName: "gearshape", label: "Settings", size: 17) { showSettings = true }
+                NavigationLink(value: Route.settings) {
+                    Image(systemName: "gearshape")
+                        .font(.system(size: 17, weight: .light))
+                        .foregroundStyle(Theme.ink)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Settings")
             }
 
             switch tab {
@@ -33,9 +40,6 @@ struct LooksView: View {
         }
         .background(Theme.bg)
         .toolbar(.hidden, for: .navigationBar)
-        .fullScreenCover(isPresented: $showSettings) {
-            SettingsView { showSettings = false }
-        }
     }
 }
 
@@ -259,7 +263,6 @@ struct LookDetailView: View {
 struct LookbooksTab: View {
     @Query(sort: \Lookbook.createdAt) private var lookbooks: [Lookbook]
     @Query private var items: [Item]
-    @State private var open: Lookbook?
 
     var body: some View {
         let byID = items.byID
@@ -278,7 +281,7 @@ struct LookbooksTab: View {
             } else {
                 VStack(spacing: 40) {
                     ForEach(Array(books.enumerated()), id: \.element.uid) { index, book in
-                        Button { open = book } label: { cover(book, index: index, items: byID) }
+                        NavigationLink(value: Route.lookbook(book)) { cover(book, index: index, items: byID) }
                             .buttonStyle(.plain)
                     }
                 }
@@ -286,9 +289,6 @@ struct LookbooksTab: View {
                 .padding(.top, 16)
                 .padding(.bottom, 140)
             }
-        }
-        .fullScreenCover(item: $open) { book in
-            LookbookSpreadView(book: book, items: byID) { open = nil }
         }
     }
 
@@ -311,6 +311,17 @@ struct LookbooksTab: View {
             }
         }
         .contentShape(Rectangle())
+    }
+}
+
+/// A lookbook pushed from the Lookbooks tab.
+struct LookbookPage: View {
+    let book: Lookbook
+    var onClose: () -> Void
+    @Query private var items: [Item]
+
+    var body: some View {
+        LookbookSpreadView(book: book, items: items.byID, onClose: onClose)
     }
 }
 
@@ -400,7 +411,7 @@ struct WishlistTab: View {
                                         if selected.contains(item.uid) { selected.remove(item.uid) } else { selected.insert(item.uid) }
                                     }
                             } else {
-                                NavigationLink(value: item) { ClosetTile(item: item) }.buttonStyle(.plain)
+                                NavigationLink(value: Route.item(item)) { ClosetTile(item: item) }.buttonStyle(.plain)
                             }
                         }
                     }
