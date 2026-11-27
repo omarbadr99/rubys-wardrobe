@@ -160,16 +160,24 @@ struct CanvasView: View {
                         StoredImage(file: item.thumbFile)
                             .frame(width: side, height: side)
                             .contentShape(Rectangle())
-                            .position(x: p.x * size.width, y: p.y * size.height)
+                            // Gestures and the menu belong to the piece itself, so a
+                            // long press lifts only this piece, not the whole canvas.
                             .onTapGesture { swapTarget = SwapTarget(id: p.id) }
                             .gesture(
                                 DragGesture(minimumDistance: 4, coordinateSpace: .named("canvas"))
                                     .onChanged { value in move(p.id, to: value.location, in: size) }
                             )
+                            .contentShape(.contextMenuPreview, Rectangle())
                             .contextMenu {
                                 Button { detailsItem = item } label: { Label("View details", systemImage: "info.circle") }
                                 Button(role: .destructive) { remove(p.id) } label: { Label("Delete", systemImage: "trash") }
+                            } preview: {
+                                StoredImage(file: item.thumbFile)
+                                    .padding(20)
+                                    .frame(width: 240, height: 240)
+                                    .background(Theme.bg)
                             }
+                            .position(x: p.x * size.width, y: p.y * size.height)
                     }
                 }
             }
