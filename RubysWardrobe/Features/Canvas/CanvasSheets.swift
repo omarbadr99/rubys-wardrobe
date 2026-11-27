@@ -163,10 +163,16 @@ struct SaveLookSheet: View {
     }
 }
 
-/// Seven days with arrows to move a week. Tap a day to pick it; tap again to clear.
+/// Seven days at a time. Swipe sideways (or use the arrows) to move a week;
+/// it runs on for years ahead and back to the week she joined. Tap a day to
+/// pick it; tap again to clear.
 struct WeekStrip: View {
     @Binding var selection: Date?
-    @State private var weekStart: Date = WeekStrip.monday(of: Date())
+    @State private var week: Int?
+
+    /// Week 0 is the week she joined.
+    private let firstMonday = WeekStrip.monday(of: Joined.date)
+    private let weeksAhead = 520
 
     static func monday(of date: Date) -> Date {
         var cal = Calendar(identifier: .gregorian)
@@ -174,14 +180,44 @@ struct WeekStrip: View {
         return cal.dateInterval(of: .weekOfYear, for: date)?.start ?? date.startOfDay
     }
 
+    private func index(of date: Date) -> Int {
+        let days = Calendar.current.dateComponents([.day], from: firstMonday, to: WeekStrip.monday(of: date)).day ?? 0
+        return max(0, Int((Double(days) / 7).rounded()))
+    }
+
+    private var totalWeeks: Int { index(of: Date()) + weeksAhead }
+
     var body: some View {
         HStack(spacing: 0) {
-            let atStart = weekStart <= WeekStrip.monday(of: Joined.date)
-            IconButton(systemName: "chevron.left", label: "Previous week") { shift(-7) }
+            let atStart = (week ?? 0) <= 0
+            IconButton(systemName: "chevron.left", label: "Previous week") { move(-1) }
                 .disabled(atStart)
                 .opacity(atStart ? 0.2 : 1)
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: 0) {
+                    ForEach(0..<totalWeeks, id: \.self) { w in
+                        weekView(w).containerRelativeFrame(.horizontal)
+                    }
+                }
+                .scrollTargetLayout()
+            }
+            .scrollIndicators(.hidden)
+            .scrollTargetBehavior(.paging)
+            .scrollPosition(id: $week)
+            .frame(height: 52)
+            IconButton(systemName: "chevron.right", label: "Next week") { move(1) }
+        }
+        .foregroundStyle(Theme.ink)
+        .onAppear {
+            if week == nil { week = index(of: selection ?? Date()) }
+        }
+    }
+
+    private func weekView(_ w: Int) -> some View {
+        let start = Calendar.current.date(byAdding: .day, value: w * 7, to: firstMonday) ?? firstMonday
+        return HStack(spacing: 0) {
             ForEach(0..<7, id: \.self) { offset in
-                let date = Calendar.current.date(byAdding: .day, value: offset, to: weekStart) ?? weekStart
+                let date = Calendar.current.date(byAdding: .day, value: offset, to: start) ?? start
                 let on = selection.map { Calendar.current.isDate($0, inSameDayAs: date) } ?? false
                 let allowed = Joined.allows(date)
                 Button {
@@ -196,18 +232,17 @@ struct WeekStrip: View {
                     .frame(height: 52)
                     .background(on ? Theme.ink : Color.clear)
                     .overlay(Rectangle().stroke(Calendar.current.isDateInToday(date) && !on ? Theme.line : Color.clear, lineWidth: 1))
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .disabled(!allowed)
             }
-            IconButton(systemName: "chevron.right", label: "Next week") { shift(7) }
         }
-        .foregroundStyle(Theme.ink)
-        .onAppear { if let selection { weekStart = WeekStrip.monday(of: selection) } }
     }
 
-    private func shift(_ days: Int) {
-        weekStart = Calendar.current.date(byAdding: .day, value: days, to: weekStart) ?? weekStart
+    private func move(_ by: Int) {
+        let next = min(max(0, (week ?? 0) + by), totalWeeks - 1)
+        withAnimation(.easeInOut(duration: 0.25)) { week = next }
     }
 }
 
