@@ -79,20 +79,9 @@ struct CalendarTab: View {
         return list
     }
 
-    /// The newest look on each day.
-    private var looksByDay: [Date: Look] {
-        var map: [Date: Look] = [:]
-        for look in looks {
-            guard let day = look.day?.startOfDay else { continue }
-            if let existing = map[day], existing.createdAt > look.createdAt { continue }
-            map[day] = look
-        }
-        return map
-    }
-
     var body: some View {
         let byID = items.byID
-        let byDay = looksByDay
+        let byDay = looks.byDay
         VStack(spacing: 0) {
             WeekdayLetters()
                 .padding(.horizontal, 12)

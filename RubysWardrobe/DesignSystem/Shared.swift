@@ -297,6 +297,7 @@ struct WeekdayLetters: View {
 struct MonthPicker: View {
     @Binding var selection: Date?
     @State private var month: Date
+    @Query private var looks: [Look]
 
     init(selection: Binding<Date?>) {
         _selection = selection
@@ -308,6 +309,7 @@ struct MonthPicker: View {
             MonthHeader(month: month, minMonth: Joined.month, onShift: { shift($0) })
             WeekdayLetters()
             let cells = MonthGrid.cells(for: month)
+            let planned = Set(looks.byDay.keys)
             let columns = Array(repeating: GridItem(.flexible(), spacing: 0), count: 7)
             LazyVGrid(columns: columns, spacing: 2) {
                 ForEach(Array(cells.enumerated()), id: \.offset) { _, day in
@@ -322,6 +324,12 @@ struct MonthPicker: View {
                                 .frame(width: 40, height: 40)
                                 .background(on ? Theme.ink : Color.clear)
                                 .overlay(Rectangle().stroke(today && !on ? Theme.line : Color.clear, lineWidth: 1))
+                                .overlay(alignment: .bottom) {
+                                    // A day that already has a look.
+                                    if planned.contains(day.startOfDay) {
+                                        Rectangle().fill(on ? Color.white : Theme.ink).frame(width: 4, height: 4).padding(.bottom, 5)
+                                    }
+                                }
                                 .frame(maxWidth: .infinity, minHeight: 44)
                                 .contentShape(Rectangle())
                         }

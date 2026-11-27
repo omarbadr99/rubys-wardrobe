@@ -140,6 +140,19 @@ struct CanvasBoard<Content: View>: View {
     }
 }
 
+extension Array where Element == Look {
+    /// The newest look on each day, keyed by the start of the day.
+    var byDay: [Date: Look] {
+        var map: [Date: Look] = [:]
+        for look in self {
+            guard let day = look.day?.startOfDay else { continue }
+            if let existing = map[day], existing.createdAt > look.createdAt { continue }
+            map[day] = look
+        }
+        return map
+    }
+}
+
 /// Small helper so screens can look items up by id.
 extension Array where Element == Item {
     var byID: [UUID: Item] { Dictionary(map { ($0.uid, $0) }, uniquingKeysWith: { first, _ in first }) }

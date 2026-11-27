@@ -169,6 +169,8 @@ struct SaveLookSheet: View {
 struct WeekStrip: View {
     @Binding var selection: Date?
     @State private var week: Int?
+    @Query private var looks: [Look]
+    @Query private var items: [Item]
 
     /// Week 0 is the week she joined.
     private let firstMonday = WeekStrip.monday(of: Joined.date)
@@ -204,7 +206,7 @@ struct WeekStrip: View {
             .scrollIndicators(.hidden)
             .scrollTargetBehavior(.paging)
             .scrollPosition(id: $week)
-            .frame(height: 52)
+            .frame(height: 112)
             IconButton(systemName: "chevron.right", label: "Next week") { move(1) }
         }
         .foregroundStyle(Theme.ink)
@@ -213,25 +215,40 @@ struct WeekStrip: View {
         }
     }
 
+    /// A week of days. Days that already have a look show it, small.
     private func weekView(_ w: Int) -> some View {
         let start = Calendar.current.date(byAdding: .day, value: w * 7, to: firstMonday) ?? firstMonday
+        let byDay = looks.byDay
+        let byID = items.byID
         return HStack(spacing: 0) {
             ForEach(0..<7, id: \.self) { offset in
                 let date = Calendar.current.date(byAdding: .day, value: offset, to: start) ?? start
                 let on = selection.map { Calendar.current.isDate($0, inSameDayAs: date) } ?? false
+                let today = Calendar.current.isDateInToday(date)
                 let allowed = Joined.allows(date)
                 Button {
                     selection = on ? nil : date.startOfDay
                 } label: {
-                    VStack(spacing: 6) {
-                        Caps(date.formatted(.dateTime.weekday(.narrow)), size: 9, color: on ? .white : Theme.muted)
-                        Text(date.formatted(.dateTime.day())).font(.system(size: 14))
+                    VStack(spacing: 4) {
+                        Caps(date.formatted(.dateTime.weekday(.narrow)), size: 9, color: Theme.muted)
+                        Text(date.formatted(.dateTime.day()))
+                            .font(.system(size: 14, weight: today || on ? .semibold : .regular))
                             .foregroundStyle(on ? Color.white : (allowed ? Theme.ink : Theme.line))
+                            .frame(width: 28, height: 28)
+                            .background(on ? Theme.ink : Color.clear)
+                        Group {
+                            if let look = byDay[date.startOfDay] {
+                                LookPreview(look: look, items: byID, margin: 0.02)
+                            } else {
+                                Color.clear
+                            }
+                        }
+                        .frame(height: 48)
                     }
+                    .padding(.vertical, 6)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 52)
-                    .background(on ? Theme.ink : Color.clear)
-                    .overlay(Rectangle().stroke(Calendar.current.isDateInToday(date) && !on ? Theme.line : Color.clear, lineWidth: 1))
+                    .frame(height: 112)
+                    .overlay(Rectangle().stroke(on ? Theme.ink : (today ? Theme.line : Color.clear), lineWidth: 1))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
