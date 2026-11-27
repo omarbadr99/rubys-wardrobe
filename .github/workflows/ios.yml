@@ -12,7 +12,7 @@ concurrency:
 jobs:
   build-and-test:
     runs-on: macos-15
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -47,6 +47,7 @@ jobs:
             -project RubysWardrobe.xcodeproj \
             -scheme RubysWardrobe \
             -destination "id=${{ steps.sim.outputs.udid }}" \
+            -test-timeouts-enabled YES -default-test-execution-time-allowance 120 \
             CODE_SIGNING_ALLOWED=NO \
             | tee build.log | grep -E "error:|warning: .*(deprecated|will never)|Test Case .*(passed|failed)|\*\* (BUILD|TEST)" || true
           grep -q "\*\* TEST SUCCEEDED \*\*" build.log

@@ -1,3 +1,4 @@
+import SwiftData
 import XCTest
 @testable import RubysWardrobe
 
@@ -113,13 +114,34 @@ final class CategoryGuesserTests: XCTestCase {
 }
 
 final class WearStatsTests: XCTestCase {
-    func testOnlyPastDaysCountAsWorn() {
+    @MainActor
+    func testOnlyPastDaysCountAsWorn() throws {
+        let container = try ModelContainer(
+            for: Item.self, Look.self, LookPiece.self, Lookbook.self, CustomCategory.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+        )
+        let context = ModelContext(container)
         let jeans = UUID(), knit = UUID()
         let today = Date()
-        let past = Look(); past.day = Calendar.current.date(byAdding: .day, value: -3, to: today)!.startOfDay
-        past.pieces = [LookPiece(itemID: jeans, x: 0.5, y: 0.5, order: 0), LookPiece(itemID: knit, x: 0.5, y: 0.2, order: 1)]
-        let future = Look(); future.day = Calendar.current.date(byAdding: .day, value: 2, to: today)!.startOfDay
-        future.pieces = [LookPiece(itemID: jeans, x: 0.5, y: 0.5, order: 0)]
+
+        let past = Look()
+        context.insert(past)
+        past.day = Calendar.current.date(byAdding: .day, value: -3, to: today)!.startOfDay
+        let p1 = LookPiece(itemID: jeans, x: 0.5, y: 0.5, order: 0)
+        let p2 = LookPiece(itemID: knit, x: 0.5, y: 0.2, order: 1)
+        context.insert(p1)
+        context.insert(p2)
+        p1.look = past
+        p2.look = past
+
+        let future = Look()
+        context.insert(future)
+        future.day = Calendar.current.date(byAdding: .day, value: 2, to: today)!.startOfDay
+        let p3 = LookPiece(itemID: jeans, x: 0.5, y: 0.5, order: 0)
+        context.insert(p3)
+        p3.look = future
+        try context.save()
+
         let stats = WearStats.compute(for: jeans, in: [past, future], today: today)
         XCTAssertEqual(stats.times, 1)
         XCTAssertEqual(stats.last, past.day)
