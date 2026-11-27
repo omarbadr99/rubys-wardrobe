@@ -1,12 +1,15 @@
 import SwiftData
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct ClosetView: View {
     var onAddPieces: () -> Void
 
     @Query(sort: \Item.createdAt, order: .reverse) private var items: [Item]
+    @Query(sort: \CustomCategory.createdAt) private var customCategories: [CustomCategory]
 
-    @State private var category: Category?
+    /// The selected category tab (nil = All).
+    @State private var category: String?
     @State private var searching = false
     @State private var query = ""
     @State private var showPalette = false
@@ -15,6 +18,9 @@ struct ClosetView: View {
     @State private var brandFilter: Set<String> = []
     @State private var sort: ClosetSort = .newest
     @State private var showFilters = false
+    @State private var restoring = false
+    @Environment(\.modelContext) private var context
+    @Environment(AppState.self) private var app
     @FocusState private var searchFocused: Bool
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 3)
@@ -22,7 +28,16 @@ struct ClosetView: View {
     var body: some View {
         Group {
             if items.isEmpty {
-                EmptyClosetView(onAddPieces: onAddPieces)
+                EmptyClosetView(onAddPieces: onAddPieces, onRestore: { restoring = true })
+                    .fileImporter(isPresented: $restoring, allowedContentTypes: [.folder]) { result in
+                        guard case .success(let url) = result else { return }
+                        do {
+                            let count = try BackupService.restore(from: url, into: context)
+                            app.say("Restored \(count) pieces")
+                        } catch {
+                            app.say(error.localizedDescription)
+                        }
+                    }
             } else {
                 content
             }
@@ -37,7 +52,7 @@ struct ClosetView: View {
     /// colour slider is built from these, so it only offers colours in view.
     private var inView: [Item] {
         items.filter { item in
-            (category == nil || item.category == category)
+            (category == nil || item.categoryDisplay == category)
                 && item.matches(query)
                 && (brandFilter.isEmpty || brandFilter.contains(item.brand))
         }
@@ -53,7 +68,7 @@ struct ClosetView: View {
     /// Her brands in the current tab, for the filter sheet.
     private var brandsInTab: [String] {
         let names = items
-            .filter { category == nil || $0.category == category }
+            .filter { category == nil || $0.categoryDisplay == category }
             .map { $0.brand.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
         return Array(Set(names)).sorted()
@@ -65,9 +80,12 @@ struct ClosetView: View {
         PaletteBuilder.build(from: inView.map { ($0.uid, $0.rgb) })
     }
 
-    private var categoriesInUse: [Category] {
-        let used = Set(items.map(\.category))
-        return Category.allCases.filter { used.contains($0) }
+    /// Only categories that have pieces get a tab, in the usual order.
+    private var categoriesInUse: [String] {
+        let used = Set(items.map(\.categoryDisplay))
+        let ordered = Categories.all(custom: customCategories).map(\.name).filter { used.contains($0) }
+        let others = used.subtracting(ordered).sorted()
+        return ordered + others
     }
 
     // MARK: - Layout
@@ -104,6 +122,9 @@ struct ClosetView: View {
             }
         }
         .onChange(of: category) { _, _ in colourFilter = nil }
+        .onChange(of: categoriesInUse) { _, inUse in
+            if let category, !inUse.contains(category) { self.category = nil }
+        }
         .sheet(isPresented: $showFilters) {
             FilterSheet(palette: palette, brands: brandsInTab, colour: $colourFilter, brandFilter: $brandFilter, sort: $sort)
                 .presentationDetents([.medium, .large])
@@ -116,7 +137,7 @@ struct ClosetView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 18) {
                     tabButton(nil, title: "All")
-                    ForEach(categoriesInUse) { c in tabButton(c, title: c.plural) }
+                    ForEach(categoriesInUse, id: \.self) { c in tabButton(c, title: c) }
                 }
                 .padding(.leading, Theme.gutter)
                 .padding(.trailing, 8)
@@ -145,7 +166,7 @@ struct ClosetView: View {
         .frame(height: 48)
     }
 
-    private func tabButton(_ value: Category?, title: String) -> some View {
+    private func tabButton(_ value: String?, title: String) -> some View {
         let selected = category == value
         return Button {
             withAnimation(.easeOut(duration: 0.15)) { category = value }
@@ -241,6 +262,7 @@ struct PaletteDot: View {
 
 struct EmptyClosetView: View {
     var onAddPieces: () -> Void
+    var onRestore: () -> Void = {}
 
     var body: some View {
         VStack(spacing: 14) {
@@ -253,7 +275,7 @@ struct EmptyClosetView: View {
             .foregroundStyle(Theme.line)
             .padding(.bottom, 10)
             Text("Your closet").font(Theme.display(34)).foregroundStyle(Theme.ink)
-            Text("Add your first pieces from Photos.")
+            Text("Add your first pieces, or bring back a backup.")
                 .font(.system(size: 13))
                 .foregroundStyle(Theme.muted)
             Button(action: onAddPieces) {
@@ -265,6 +287,9 @@ struct EmptyClosetView: View {
             .buttonStyle(SharpButtonStyle(kind: .primary))
             .frame(width: 280)
             .padding(.top, 12)
+            Button("Restore backup", action: onRestore)
+                .buttonStyle(SharpButtonStyle(kind: .secondary))
+                .frame(width: 280)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(.bottom, 80)

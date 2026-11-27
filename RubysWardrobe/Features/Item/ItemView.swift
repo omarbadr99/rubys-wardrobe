@@ -9,7 +9,12 @@ struct ItemView: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(AppState.self) private var app
+    @Query private var looks: [Look]
+    @Query private var items: [Item]
     @State private var editing = false
+
+    /// Worn counts come from the calendar: looks on days that have passed.
+    private var stats: WearStats { WearStats.compute(for: item.uid, in: looks) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -48,14 +53,31 @@ struct ItemView: View {
                 .padding(.vertical, 10)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-            if item.timesWorn > 0 {
+            let stats = self.stats
+            if stats.times > 0 {
                 HStack(spacing: 28) {
-                    detail("Worn", "\(item.timesWorn) \(item.timesWorn == 1 ? "time" : "times")")
-                    if let last = item.lastWorn {
+                    detail("Worn", "\(stats.times) \(stats.times == 1 ? "time" : "times")")
+                    if let last = stats.last {
                         detail("Last worn", last.formatted(.dateTime.day().month(.abbreviated)))
                     }
                 }
-                .padding(.bottom, 14)
+                .padding(.bottom, 12)
+                let byID = items.byID
+                let partners = stats.wornWith.compactMap { byID[$0] }
+                if !partners.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Caps("Worn with", size: 9, color: Theme.muted).padding(.horizontal, Theme.gutter)
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 10) {
+                                ForEach(partners) { piece in
+                                    StoredImage(file: piece.thumbFile).frame(width: 72, height: 72)
+                                }
+                            }
+                            .padding(.horizontal, Theme.gutter)
+                        }
+                    }
+                    .padding(.bottom, 12)
+                }
             }
 
             StickyFooter { bottomButtons }
@@ -85,12 +107,12 @@ struct ItemView: View {
                 HStack(spacing: 8) { Image(systemName: "checkmark").font(.system(size: 11)); Text("I bought it") }
             }
             .buttonStyle(SharpButtonStyle(kind: .secondary))
-            Button { app.say("Styling comes with the canvas, next build") } label: {
+            Button { app.canvasRequest = CanvasRequest(startItemID: item.uid) } label: {
                 HStack(spacing: 8) { Image(systemName: "plus").font(.system(size: 11)); Text("Style it") }
             }
             .buttonStyle(SharpButtonStyle(kind: .primary))
         } else {
-            Button { app.say("The canvas comes in the next build") } label: {
+            Button { app.canvasRequest = CanvasRequest(startItemID: item.uid) } label: {
                 HStack(spacing: 8) { Image(systemName: "plus").font(.system(size: 11)); Text("Start a new look") }
             }
             .buttonStyle(SharpButtonStyle(kind: .primary))

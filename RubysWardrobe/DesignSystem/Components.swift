@@ -107,6 +107,7 @@ struct ToastView: View {
     var body: some View {
         Caps(text, size: 10, weight: .medium, color: .white)
             .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 16)
             .padding(.vertical, 14)
             .frame(maxWidth: .infinity)
@@ -135,6 +136,8 @@ struct PageDots: View {
 @Observable
 final class AppState {
     var toast: String?
+    /// Set to open the look canvas from anywhere (+ menu, item, wishlist, calendar).
+    var canvasRequest: CanvasRequest?
     private var toastToken = 0
 
     func say(_ text: String) {

@@ -64,30 +64,87 @@ final class ColourMathTests: XCTestCase {
 }
 
 final class CategoryGuesserTests: XCTestCase {
-    func testMapsClassifierLabels() {
-        XCTAssertEqual(CategoryGuesser.category(for: ["jeans"]), .bottom)
-        XCTAssertEqual(CategoryGuesser.category(for: ["handbag"]), .bag)
-        XCTAssertEqual(CategoryGuesser.category(for: ["footwear", "shoes"]), .shoes)
-        XCTAssertEqual(CategoryGuesser.category(for: ["coat"]), .outerwear)
-        XCTAssertEqual(CategoryGuesser.category(for: ["sweater"]), .top)
-        XCTAssertEqual(CategoryGuesser.category(for: ["sunglasses"]), .accessory)
-        XCTAssertEqual(CategoryGuesser.category(for: ["gown"]), .dress)
-    }
+    private func name(_ labels: [String]) -> String? { CategoryGuesser.category(for: labels)?.name }
 
-    func testShapeFallback() {
-        XCTAssertEqual(CategoryGuesser.category(forAspect: 2.3), .bottom)
-        XCTAssertEqual(CategoryGuesser.category(forAspect: 0.5), .shoes)
-        XCTAssertEqual(CategoryGuesser.category(forAspect: 1.0), .top)
+    func testMapsClassifierLabelsToDetailedCategories() {
+        XCTAssertEqual(name(["jeans"]), "Jeans")
+        XCTAssertEqual(name(["trousers"]), "Trousers")
+        XCTAssertEqual(name(["handbag"]), "Bags")
+        XCTAssertEqual(name(["footwear", "shoes"]), "Shoes")
+        XCTAssertEqual(name(["coat"]), "Jackets & coats")
+        XCTAssertEqual(name(["blazer"]), "Blazers")
+        XCTAssertEqual(name(["sweater"]), "Knitwear")
+        XCTAssertEqual(name(["sweatshirt"]), "Sweatshirts & hoodies")
+        XCTAssertEqual(name(["t-shirt"]), "T-shirts & tanks")
+        XCTAssertEqual(name(["shirt"]), "Shirts & blouses")
+        XCTAssertEqual(name(["sunglasses"]), "Accessories")
+        XCTAssertEqual(name(["gown"]), "Dresses")
+        XCTAssertEqual(name(["jumpsuit"]), "Jumpsuits")
     }
 
     func testFirstConfidentLabelWins() {
-        XCTAssertEqual(CategoryGuesser.category(for: ["structure", "skirt", "shirt"]), .bottom)
-        XCTAssertNil(CategoryGuesser.category(for: ["structure", "people"]))
+        XCTAssertEqual(name(["structure", "skirt", "shirt"]), "Skirts")
+        XCTAssertNil(name(["structure", "people"]))
+    }
+
+    func testShapeFallback() {
+        XCTAssertEqual(CategoryGuesser.category(forAspect: 2.3).name, "Trousers")
+        XCTAssertEqual(CategoryGuesser.category(forAspect: 0.5).name, "Shoes")
+        XCTAssertEqual(CategoryGuesser.category(forAspect: 1.0).name, "Tops")
+    }
+
+    func testEveryCategoryKeywordPointsAtARealCategory() {
+        for label in ["shoe", "bag", "jumpsuit", "dress", "swim", "jean", "skirt", "short", "trouser", "blazer", "coat", "scarf", "hoodie", "tank", "knit", "blouse", "top"] {
+            XCTAssertNotNil(CategoryGuesser.category(for: [label]), label)
+        }
+    }
+
+    func testDefaultsForOlderPieces() {
+        XCTAssertEqual(Categories.defaultName(for: .bottom), "Trousers")
+        XCTAssertEqual(Categories.named("Jeans")?.kind, .bottom)
+        XCTAssertEqual(Categories.all(custom: []).count, Categories.builtIn.count)
     }
 
     func testImportSummary() {
         XCTAssertEqual(ImportFlowView.summary(closet: 7, wishlist: 0), "7 added to your closet")
         XCTAssertEqual(ImportFlowView.summary(closet: 0, wishlist: 2), "2 added to your wishlist")
         XCTAssertEqual(ImportFlowView.summary(closet: 7, wishlist: 2), "7 to closet · 2 to wishlist")
+    }
+}
+
+final class WearStatsTests: XCTestCase {
+    func testOnlyPastDaysCountAsWorn() {
+        let jeans = UUID(), knit = UUID()
+        let today = Date()
+        let past = Look(); past.day = Calendar.current.date(byAdding: .day, value: -3, to: today)!.startOfDay
+        past.pieces = [LookPiece(itemID: jeans, x: 0.5, y: 0.5, order: 0), LookPiece(itemID: knit, x: 0.5, y: 0.2, order: 1)]
+        let future = Look(); future.day = Calendar.current.date(byAdding: .day, value: 2, to: today)!.startOfDay
+        future.pieces = [LookPiece(itemID: jeans, x: 0.5, y: 0.5, order: 0)]
+        let stats = WearStats.compute(for: jeans, in: [past, future], today: today)
+        XCTAssertEqual(stats.times, 1)
+        XCTAssertEqual(stats.last, past.day)
+        XCTAssertEqual(stats.wornWith, [knit])
+    }
+}
+
+final class BackupFileTests: XCTestCase {
+    func testRoundTrip() throws {
+        let item = UUID()
+        let file = BackupFile(
+            createdAt: Date(timeIntervalSince1970: 1_800_000_000),
+            items: [.init(uid: item, kind: "bottom", categoryName: "Jeans", isWishlist: false, imageFile: "a.png",
+                          thumbFile: "a-thumb.png", r: 0.5, g: 0.6, b: 0.7, brand: "Zara", createdAt: Date(timeIntervalSince1970: 1_800_000_000))],
+            categories: [.init(uid: UUID(), name: "Knit vests", kind: "top", createdAt: Date(timeIntervalSince1970: 1_800_000_000))],
+            lookbooks: [.init(uid: UUID(), name: "Shanghai", createdAt: Date(timeIntervalSince1970: 1_800_000_000))],
+            looks: [.init(uid: UUID(), createdAt: Date(timeIntervalSince1970: 1_800_000_000), day: nil, lookbookID: nil,
+                          pieces: [.init(itemID: item, x: 0.5, y: 0.4, order: 0)])]
+        )
+        let back = try BackupService.decode(BackupService.encode(file))
+        XCTAssertEqual(back.items.first?.categoryName, "Jeans")
+        XCTAssertEqual(back.items.first?.brand, "Zara")
+        XCTAssertEqual(back.categories.first?.name, "Knit vests")
+        XCTAssertEqual(back.lookbooks.first?.name, "Shanghai")
+        XCTAssertEqual(back.looks.first?.pieces.first?.itemID, item)
+        XCTAssertEqual(back.createdAt, file.createdAt)
     }
 }

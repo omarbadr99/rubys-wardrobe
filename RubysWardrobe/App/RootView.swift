@@ -5,6 +5,7 @@ import SwiftUI
 struct RootView: View {
     @Environment(AppState.self) private var app
     @Environment(\.modelContext) private var context
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var tab: AppTab = .closet
     @State private var path: [Item] = []
@@ -19,7 +20,7 @@ struct RootView: View {
                     case .closet:
                         ClosetView(onAddPieces: startImport)
                     case .looks:
-                        LooksPlaceholderView()
+                        LooksView()
                     }
                 }
                 .navigationDestination(for: Item.self) { item in
@@ -47,7 +48,7 @@ struct RootView: View {
                             },
                             onNewLook: {
                                 showPlusMenu = false
-                                app.say("The canvas comes in the next build")
+                                app.canvasRequest = CanvasRequest()
                             }
                         )
                         .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -58,6 +59,15 @@ struct RootView: View {
                 }
                 .padding(.bottom, 8)
             }
+        }
+        .fullScreenCover(item: Binding(get: { app.canvasRequest }, set: { app.canvasRequest = $0 })) { request in
+            CanvasView(request: request) { message in
+                app.canvasRequest = nil
+                if let message { app.say(message) }
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { BackupService.autoBackupIfDue(context) }
         }
         .fullScreenCover(item: $importBatch) { _ in
             ImportFlowView { message in

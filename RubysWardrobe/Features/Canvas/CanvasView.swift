@@ -1,0 +1,257 @@
+import SwiftData
+import SwiftUI
+
+/// What to open the canvas with.
+struct CanvasRequest: Identifiable {
+    let id = UUID()
+    /// Start a new look with this piece already on the canvas.
+    var startItemID: UUID?
+    /// Edit this saved look (SAVE becomes UPDATE).
+    var editLookID: UUID?
+    /// Plan the new look on this day.
+    var day: Date?
+}
+
+/// The Freeform-like canvas: pieces sit anywhere and drag to rearrange.
+/// Tap a piece to swap it, hold for View details / Delete, + to add,
+/// shuffle to try other pieces of the same kinds.
+struct CanvasView: View {
+    let request: CanvasRequest
+    /// Called when the canvas closes, with a message for the toast.
+    var onClose: (String?) -> Void
+
+    struct Placed: Identifiable, Equatable {
+        let id = UUID()
+        var itemID: UUID
+        var x: Double
+        var y: Double
+    }
+
+    struct SwapTarget: Identifiable { let id: UUID }
+
+    @Environment(\.modelContext) private var context
+    @Query(sort: \Item.createdAt, order: .reverse) private var items: [Item]
+    @Query private var looks: [Look]
+    @Query(sort: \Lookbook.createdAt) private var lookbooks: [Lookbook]
+
+    @State private var placed: [Placed] = []
+    @State private var loaded = false
+    @State private var showAdd = false
+    @State private var swapTarget: SwapTarget?
+    @State private var detailsItem: Item?
+    @State private var showSave = false
+    @State private var lookbookID: UUID?
+    @State private var day: Date?
+
+    private var itemsByID: [UUID: Item] { items.byID }
+    private var editingLook: Look? { request.editLookID.flatMap { id in looks.first { $0.uid == id } } }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            TopBar {
+                Button { onClose(nil) } label: {
+                    Image(systemName: "xmark").font(.system(size: 15, weight: .light))
+                        .frame(width: 36, height: 36, alignment: .leading)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Close")
+            } center: {
+                Button(action: shuffle) {
+                    Image(systemName: "shuffle").font(.system(size: 16, weight: .light))
+                        .frame(width: 44, height: 36)
+                }
+                .buttonStyle(.plain)
+                .disabled(placed.isEmpty)
+                .opacity(placed.isEmpty ? 0.3 : 1)
+                .accessibilityLabel("Shuffle")
+            } trailing: {
+                BarButton(title: editingLook == nil ? "Save" : "Update", color: placed.isEmpty ? Theme.muted : Theme.ink, weight: .semibold) {
+                    showSave = true
+                }
+                .disabled(placed.isEmpty)
+            }
+            .foregroundStyle(Theme.ink)
+
+            canvas
+        }
+        .background(Theme.bg)
+        .onAppear(perform: load)
+        .sheet(isPresented: $showAdd) {
+            AddPieceSheet(items: items) { item in
+                add(item)
+                showAdd = false
+            }
+            .presentationDetents([.large])
+            .presentationCornerRadius(16)
+        }
+        .sheet(item: $swapTarget) { target in
+            if let index = placed.firstIndex(where: { $0.id == target.id }), let current = itemsByID[placed[index].itemID] {
+                SwapSheet(title: current.categoryDisplay, items: swapOptions(for: current), currentID: current.uid) { item in
+                    if let i = placed.firstIndex(where: { $0.id == target.id }) { placed[i].itemID = item.uid }
+                    swapTarget = nil
+                }
+                .presentationDetents([.height(470), .large])
+                .presentationCornerRadius(16)
+            }
+        }
+        .sheet(item: $detailsItem) { item in
+            PieceDetailsSheet(item: item)
+                .presentationDetents([.medium])
+                .presentationCornerRadius(16)
+        }
+        .sheet(isPresented: $showSave) {
+            SaveLookSheet(
+                lookbooks: lookbooks,
+                lookbookID: $lookbookID,
+                day: $day,
+                saveTitle: editingLook == nil ? "Save" : "Update"
+            ) {
+                showSave = false
+                save()
+            }
+            .presentationDetents([.medium, .large])
+            .presentationCornerRadius(16)
+        }
+    }
+
+    // MARK: - Canvas
+
+    private var canvas: some View {
+        GeometryReader { geo in
+            let side = min(geo.size.width, geo.size.height) * CanvasMetrics.pieceShare
+            ZStack {
+                if placed.isEmpty { silhouette }
+                ForEach(placed) { p in
+                    if let item = itemsByID[p.itemID] {
+                        StoredImage(file: item.thumbFile)
+                            .frame(width: side, height: side)
+                            .contentShape(Rectangle())
+                            .position(x: p.x * geo.size.width, y: p.y * geo.size.height)
+                            .onTapGesture { swapTarget = SwapTarget(id: p.id) }
+                            .gesture(
+                                DragGesture(minimumDistance: 4, coordinateSpace: .named("canvas"))
+                                    .onChanged { value in move(p.id, to: value.location, in: geo.size) }
+                            )
+                            .contextMenu {
+                                Button { detailsItem = item } label: { Label("View details", systemImage: "info.circle") }
+                                Button(role: .destructive) { remove(p.id) } label: { Label("Delete", systemImage: "trash") }
+                            }
+                    }
+                }
+                VStack {
+                    Spacer()
+                    Button { showAdd = true } label: {
+                        Image(systemName: "plus")
+                            .font(.system(size: 18, weight: .regular))
+                            .foregroundStyle(Color.white)
+                            .frame(width: 52, height: 52)
+                            .background(Theme.ink)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Add a piece")
+                    .padding(.bottom, 16)
+                }
+            }
+            .coordinateSpace(name: "canvas")
+        }
+    }
+
+    /// The faint outfit outline shown only while the canvas is empty.
+    private var silhouette: some View {
+        VStack(spacing: 18) {
+            Image(systemName: "tshirt").font(.system(size: 70, weight: .ultraLight))
+            HStack(spacing: 40) {
+                Image(systemName: "shoe").font(.system(size: 40, weight: .ultraLight))
+                Image(systemName: "handbag").font(.system(size: 40, weight: .ultraLight))
+            }
+            Caps("Tap + to add a piece", size: 9, color: Theme.muted).padding(.top, 10)
+        }
+        .foregroundStyle(Theme.line)
+    }
+
+    // MARK: - Actions
+
+    private func load() {
+        guard !loaded else { return }
+        loaded = true
+        if let look = editingLook {
+            placed = look.orderedPieces.map { Placed(itemID: $0.itemID, x: $0.x, y: $0.y) }
+            lookbookID = look.lookbook?.uid
+            day = look.day
+        } else {
+            day = request.day
+            if let id = request.startItemID, let item = itemsByID[id] { add(item) }
+        }
+    }
+
+    private func add(_ item: Item) {
+        var point = CanvasMetrics.slot(for: item.category)
+        // Nudge it if that spot is taken.
+        while placed.contains(where: { abs($0.x - point.x) < 0.05 && abs($0.y - point.y) < 0.05 }) {
+            point.x = min(0.85, point.x + 0.07)
+            point.y = min(0.85, point.y + 0.06)
+        }
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+            placed.append(Placed(itemID: item.uid, x: point.x, y: point.y))
+        }
+    }
+
+    private func move(_ id: UUID, to location: CGPoint, in size: CGSize) {
+        guard let i = placed.firstIndex(where: { $0.id == id }), size.width > 0, size.height > 0 else { return }
+        var p = placed[i]
+        p.x = min(0.95, max(0.05, location.x / size.width))
+        p.y = min(0.95, max(0.05, location.y / size.height))
+        // The piece being dragged sits on top.
+        placed.remove(at: i)
+        placed.append(p)
+    }
+
+    private func remove(_ id: UUID) {
+        withAnimation { placed.removeAll { $0.id == id } }
+    }
+
+    private func shuffle() {
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+            for i in placed.indices {
+                guard let current = itemsByID[placed[i].itemID] else { continue }
+                let options = swapOptions(for: current).filter { $0.uid != current.uid }
+                if let pick = options.randomElement() { placed[i].itemID = pick.uid }
+            }
+        }
+    }
+
+    /// Pieces it can be swapped with: the same category, or the same kind
+    /// when that category has nothing else in it.
+    private func swapOptions(for item: Item) -> [Item] {
+        let same = items.filter { $0.categoryDisplay == item.categoryDisplay }
+        return same.count > 1 ? same : items.filter { $0.category == item.category }
+    }
+
+    private func save() {
+        let look = editingLook ?? Look()
+        if editingLook == nil { context.insert(look) }
+        for old in look.pieces ?? [] { context.delete(old) }
+        look.pieces = placed.enumerated().map { index, p in
+            LookPiece(itemID: p.itemID, x: p.x, y: p.y, order: index)
+        }
+        look.day = day?.startOfDay
+        look.lookbook = lookbookID.flatMap { id in lookbooks.first { $0.uid == id } }
+        try? context.save()
+        onClose(editingLook == nil ? "Look saved" : "Look updated")
+    }
+}
+
+/// View details from a long-press: the piece and what it is.
+struct PieceDetailsSheet: View {
+    let item: Item
+
+    var body: some View {
+        VStack(spacing: 14) {
+            StoredImage(file: item.thumbFile).frame(height: 200).padding(.top, 24)
+            if !item.brand.isEmpty { Caps(item.brand, size: 11, weight: .medium) }
+            Caps(item.isWishlist ? "\(item.categoryDisplay) · Wishlist" : item.categoryDisplay, size: 9, color: Theme.muted)
+            Spacer()
+        }
+        .frame(maxWidth: .infinity)
+    }
+}

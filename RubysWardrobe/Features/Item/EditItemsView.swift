@@ -17,7 +17,7 @@ struct EditItemsView: View {
     @State private var confirmDelete = false
 
     struct Draft {
-        var category: Category = .top
+        var category: CategoryDef = Categories.builtIn[2]
         var brand: String = ""
         var isWishlist: Bool = false
     }
@@ -29,7 +29,7 @@ struct EditItemsView: View {
         self.onClose = onClose
         var initial: [UUID: Draft] = [:]
         for item in items {
-            initial[item.uid] = Draft(category: item.category, brand: item.brand, isWishlist: item.isWishlist)
+            initial[item.uid] = Draft(category: item.categoryDef, brand: item.brand, isWishlist: item.isWishlist)
         }
         _drafts = State(initialValue: initial)
     }
@@ -115,7 +115,7 @@ struct EditItemsView: View {
     private func apply() {
         for item in items {
             guard let d = drafts[item.uid] else { continue }
-            item.category = d.category
+            item.setCategory(d.category)
             item.brand = d.brand.trimmingCharacters(in: .whitespaces)
             item.isWishlist = d.isWishlist
         }
@@ -123,44 +123,128 @@ struct EditItemsView: View {
     }
 }
 
-/// Category as a row of small text tabs; the chosen one is underlined.
+/// Every category as a row of small text tabs (the chosen one underlined),
+/// ending with "+ New" to make her own.
 struct CategoryPicker: View {
-    @Binding var selection: Category
+    @Binding var selection: CategoryDef
+
+    @Query(sort: \CustomCategory.createdAt) private var custom: [CustomCategory]
+    @State private var creating = false
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 18) {
-                ForEach(Category.allCases) { c in
-                    Button { selection = c } label: {
-                        VStack(spacing: 5) {
-                            Caps(c.short, size: 10, weight: selection == c ? .semibold : .regular,
-                                 color: selection == c ? Theme.ink : Theme.muted)
-                            Rectangle().fill(selection == c ? Theme.ink : Color.clear).frame(height: 1)
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 18) {
+                    ForEach(Categories.all(custom: custom)) { c in
+                        Button { selection = c } label: {
+                            VStack(spacing: 5) {
+                                Caps(c.name, size: 10, weight: selection.name == c.name ? .semibold : .regular,
+                                     color: selection.name == c.name ? Theme.ink : Theme.muted)
+                                Rectangle().fill(selection.name == c.name ? Theme.ink : Color.clear).frame(height: 1)
+                            }
+                            .fixedSize()
                         }
-                        .fixedSize()
+                        .buttonStyle(.plain)
+                        .id(c.name)
+                    }
+                    Button { creating = true } label: {
+                        Caps("+ New", size: 10, weight: .semibold)
+                            .padding(.horizontal, 10)
+                            .frame(height: 26)
+                            .overlay(Rectangle().stroke(Theme.ink, lineWidth: 1))
                     }
                     .buttonStyle(.plain)
                 }
+                .padding(.vertical, 4)
             }
-            .padding(.vertical, 4)
+            .onAppear { proxy.scrollTo(selection.name, anchor: .center) }
+        }
+        .sheet(isPresented: $creating) {
+            NewCategorySheet { def in
+                selection = def
+                creating = false
+            }
+            .presentationDetents([.height(360)])
+            .presentationCornerRadius(16)
         }
     }
 }
 
+/// Make a new category: a name, and where its pieces go on the canvas.
+struct NewCategorySheet: View {
+    var onCreate: (CategoryDef) -> Void
+
+    @Environment(\.modelContext) private var context
+    @Query private var custom: [CustomCategory]
+    @State private var name = ""
+    @State private var kind: Category = .top
+
+    private var trimmed: String { name.trimmingCharacters(in: .whitespaces) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 22) {
+            Caps("New category", size: 10, weight: .semibold)
+                .frame(maxWidth: .infinity)
+                .padding(.top, 24)
+            UnderlineField(label: "Name", text: $name, placeholder: "Knit vests")
+            VStack(alignment: .leading, spacing: 10) {
+                Caps("Where it goes on the canvas", size: 9, color: Theme.muted)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(Category.allCases) { k in
+                            Button { kind = k } label: {
+                                Caps(k.short, size: 10, weight: .medium, color: kind == k ? .white : Theme.ink)
+                                    .padding(.horizontal, 12)
+                                    .frame(height: 32)
+                                    .background(kind == k ? Theme.ink : Theme.bg)
+                                    .overlay(Rectangle().stroke(Theme.ink, lineWidth: 1))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(1)
+                }
+            }
+            Spacer(minLength: 0)
+            Button("Create") { create() }
+                .buttonStyle(SharpButtonStyle(kind: .primary))
+                .disabled(trimmed.isEmpty)
+                .opacity(trimmed.isEmpty ? 0.35 : 1)
+        }
+        .padding(.horizontal, Theme.gutter)
+        .padding(.bottom, 16)
+    }
+
+    private func create() {
+        guard !trimmed.isEmpty else { return }
+        if let existing = Categories.all(custom: custom).first(where: { $0.name.lowercased() == trimmed.lowercased() }) {
+            onCreate(existing)
+            return
+        }
+        let category = CustomCategory(name: trimmed, kind: kind)
+        context.insert(category)
+        try? context.save()
+        onCreate(category.def)
+    }
+}
+
 struct DeleteConfirmSheet: View {
+    var title: String = "Delete this piece?"
+    var message: String = "It will be removed from your closet and from any looks it is in."
+    var confirm: String = "Delete"
     var onDelete: () -> Void
     var onCancel: () -> Void
 
     var body: some View {
         VStack(spacing: 12) {
-            Caps("Delete this piece?", size: 12, weight: .semibold)
+            Caps(title, size: 12, weight: .semibold)
                 .padding(.top, 28)
-            Text("It will be removed from your closet and from any looks it is in.")
+            Text(message)
                 .font(.system(size: 13))
                 .foregroundStyle(Theme.muted)
                 .multilineTextAlignment(.center)
             Spacer(minLength: 8)
-            Button("Delete", action: onDelete).buttonStyle(SharpButtonStyle(kind: .destructive))
+            Button(confirm, action: onDelete).buttonStyle(SharpButtonStyle(kind: .destructive))
             Button("Cancel", action: onCancel).buttonStyle(SharpButtonStyle(kind: .secondary))
         }
         .padding(.horizontal, Theme.gutter)

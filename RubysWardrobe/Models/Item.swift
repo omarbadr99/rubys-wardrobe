@@ -16,6 +16,8 @@ final class Item {
     var colorG: Double = 0.5
     var colorB: Double = 0.5
     var brand: String = ""
+    /// The detailed category she sees ("Jeans"); empty for older pieces.
+    var categoryName: String = ""
     /// No longer edited (pieces only have a brand). Kept so existing data loads.
     var name: String = ""
     var createdAt: Date = Date()
@@ -49,6 +51,6 @@ final class Item {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
         guard !q.isEmpty else { return true }
         return brand.lowercased().contains(q)
-            || category.plural.lowercased().contains(q)
+            || categoryDisplay.lowercased().contains(q)
     }
 }

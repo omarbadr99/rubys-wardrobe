@@ -4,26 +4,39 @@ import Vision
 /// Makes a first guess at the category with Vision's on-device classifier.
 /// She can always change it in Add details or Edit.
 enum CategoryGuesser {
-    static func guess(_ image: UIImage) -> Category {
-        guard let cgImage = image.cgImage else { return .top }
-        let request = VNClassifyImageRequest()
-        let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
+    static func guess(_ image: UIImage) -> CategoryDef {
         var labels: [String] = []
-        if (try? handler.perform([request])) != nil, let results = request.results {
-            labels = results
-                .filter { $0.confidence > 0.05 }
-                .sorted { $0.confidence > $1.confidence }
-                .map { $0.identifier }
+        if let cgImage = image.cgImage {
+            let request = VNClassifyImageRequest()
+            let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
+            if (try? handler.perform([request])) != nil, let results = request.results {
+                labels = results
+                    .filter { $0.confidence > 0.05 }
+                    .sorted { $0.confidence > $1.confidence }
+                    .map { $0.identifier }
+            }
         }
         return category(for: labels) ?? category(forAspect: contentAspect(of: image))
     }
 
+    /// Takes classifier labels, most confident first, and returns the first
+    /// that maps to a category.
+    static func category(for labels: [String]) -> CategoryDef? {
+        for label in labels {
+            let l = label.lowercased()
+            for (name, words) in keywords where words.contains(where: { l.contains($0) }) {
+                return Categories.named(name)
+            }
+        }
+        return nil
+    }
+
     /// When the classifier has no idea, the shape of the cutout is a good
     /// hint: trousers and jeans are tall and narrow, shoes are wide and low.
-    static func category(forAspect heightOverWidth: Double) -> Category {
-        if heightOverWidth >= 1.45 { return .bottom }
-        if heightOverWidth <= 0.7 { return .shoes }
-        return .top
+    static func category(forAspect heightOverWidth: Double) -> CategoryDef {
+        if heightOverWidth >= 1.45 { return Categories.named("Trousers")! }
+        if heightOverWidth <= 0.7 { return Categories.named("Shoes")! }
+        return Categories.named("Tops")!
     }
 
     /// Height ÷ width of the visible (non-transparent) part of the cutout.
@@ -51,26 +64,25 @@ enum CategoryGuesser {
         return height / width
     }
 
-    /// Takes classifier labels, most confident first, and returns the first
-    /// that maps to a category.
-    static func category(for labels: [String]) -> Category? {
-        for label in labels {
-            let l = label.lowercased()
-            for (category, words) in keywords where words.contains(where: { l.contains($0) }) {
-                return category
-            }
-        }
-        return nil
-    }
-
-    // Order matters: "jumpsuit" before "suit", "handbag" before "hand".
-    private static let keywords: [(Category, [String])] = [
-        (.shoes, ["shoe", "footwear", "boot", "sneaker", "sandal", "heel", "loafer", "slipper", "clog"]),
-        (.bag, ["bag", "purse", "tote", "backpack", "clutch", "luggage", "wallet"]),
-        (.dress, ["dress", "gown", "jumpsuit"]),
-        (.bottom, ["jean", "denim", "trouser", "pant", "short", "skirt", "legging", "jogger", "chino", "slacks"]),
-        (.outerwear, ["coat", "jacket", "blazer", "parka", "raincoat", "trench", "vest", "suit"]),
-        (.accessory, ["sunglass", "eyeglass", "glasses", "hat", "cap", "scarf", "belt", "jewel", "necklace", "earring", "bracelet", "watch", "glove"]),
-        (.top, ["shirt", "sweater", "blouse", "sweatshirt", "tank", "top", "cardigan", "knit", "jersey", "hoodie"]),
+    // Order matters: specific words before general ones
+    // ("sweatshirt" before "shirt", "t-shirt" before "shirt", "jumpsuit" before "suit").
+    private static let keywords: [(String, [String])] = [
+        ("Shoes", ["shoe", "footwear", "boot", "sneaker", "sandal", "heel", "loafer", "slipper", "clog"]),
+        ("Bags", ["bag", "purse", "tote", "backpack", "clutch", "luggage", "wallet"]),
+        ("Jumpsuits", ["jumpsuit", "playsuit", "romper"]),
+        ("Dresses", ["dress", "gown"]),
+        ("Swimwear", ["swim", "bikini"]),
+        ("Jeans", ["jean", "denim"]),
+        ("Skirts", ["skirt"]),
+        ("Shorts", ["short"]),
+        ("Trousers", ["trouser", "pant", "legging", "jogger", "chino", "slacks"]),
+        ("Blazers", ["blazer", "suit"]),
+        ("Jackets & coats", ["coat", "jacket", "parka", "raincoat", "trench", "vest", "gilet"]),
+        ("Accessories", ["sunglass", "eyeglass", "glasses", "hat", "cap", "scarf", "belt", "jewel", "necklace", "earring", "bracelet", "watch", "glove"]),
+        ("Sweatshirts & hoodies", ["sweatshirt", "hoodie", "hooded"]),
+        ("T-shirts & tanks", ["t-shirt", "t_shirt", "tshirt", "tank", "tee", "camisole"]),
+        ("Knitwear", ["sweater", "cardigan", "knit", "jumper", "pullover"]),
+        ("Shirts & blouses", ["shirt", "blouse"]),
+        ("Tops", ["top", "jersey"]),
     ]
 }

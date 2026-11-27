@@ -21,7 +21,7 @@ struct RubysWardrobeApp: App {
 /// one place.
 enum ModelContainerFactory {
     static func make() -> ModelContainer {
-        let schema = Schema([Item.self])
+        let schema = Schema([Item.self, Look.self, LookPiece.self, Lookbook.self, CustomCategory.self])
         let config = ModelConfiguration(schema: schema, cloudKitDatabase: .none)
         do {
             return try ModelContainer(for: schema, configurations: [config])

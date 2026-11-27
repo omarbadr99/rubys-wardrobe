@@ -7,7 +7,7 @@ struct LiftedPiece: Identifiable, @unchecked Sendable {
     let image: UIImage
     let thumb: UIImage
     let color: RGB
-    var category: Category
+    var category: CategoryDef
 }
 
 /// Turns picked photos into pieces: lift the background, measure the colour,
@@ -34,12 +34,13 @@ enum ImportPipeline {
             guard let files = try? ImageStore.save(image: piece.image, thumb: piece.thumb, id: id) else { continue }
             let item = Item(
                 uid: id,
-                category: piece.category,
+                category: piece.category.kind,
                 isWishlist: wishlist,
                 imageFile: files.image,
                 thumbFile: files.thumb,
                 color: piece.color
             )
+            item.categoryName = piece.category.name
             context.insert(item)
             items.append(item)
         }
