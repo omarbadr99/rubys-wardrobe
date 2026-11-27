@@ -74,6 +74,12 @@ final class CategoryGuesserTests: XCTestCase {
         XCTAssertEqual(CategoryGuesser.category(for: ["gown"]), .dress)
     }
 
+    func testShapeFallback() {
+        XCTAssertEqual(CategoryGuesser.category(forAspect: 2.3), .bottom)
+        XCTAssertEqual(CategoryGuesser.category(forAspect: 0.5), .shoes)
+        XCTAssertEqual(CategoryGuesser.category(forAspect: 1.0), .top)
+    }
+
     func testFirstConfidentLabelWins() {
         XCTAssertEqual(CategoryGuesser.category(for: ["structure", "skirt", "shirt"]), .bottom)
         XCTAssertNil(CategoryGuesser.category(for: ["structure", "people"]))
