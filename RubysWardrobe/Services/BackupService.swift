@@ -50,6 +50,8 @@ struct BackupFile: Codable {
         var x: Double
         var y: Double
         var order: Int
+        /// Missing in backups made before pieces could be resized.
+        var scale: Double?
     }
 }
 
@@ -119,7 +121,7 @@ enum BackupService {
             looks: looks.map { look in
                 BackupFile.LookDTO(
                     uid: look.uid, createdAt: look.createdAt, day: look.day, lookbookID: look.lookbook?.uid,
-                    pieces: look.orderedPieces.map { BackupFile.PieceDTO(itemID: $0.itemID, x: $0.x, y: $0.y, order: $0.order) }
+                    pieces: look.orderedPieces.map { BackupFile.PieceDTO(itemID: $0.itemID, x: $0.x, y: $0.y, order: $0.order, scale: $0.scale) }
                 )
             }
         )
@@ -246,7 +248,7 @@ enum BackupService {
             look.day = l.day
             context.insert(look)
             look.lookbook = l.lookbookID.flatMap { books[$0] }
-            look.pieces = l.pieces.map { LookPiece(itemID: $0.itemID, x: $0.x, y: $0.y, order: $0.order) }
+            look.pieces = l.pieces.map { LookPiece(itemID: $0.itemID, x: $0.x, y: $0.y, order: $0.order, scale: $0.scale ?? 1) }
         }
         try context.save()
         Joined.update(context)

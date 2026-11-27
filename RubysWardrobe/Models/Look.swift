@@ -57,14 +57,17 @@ final class LookPiece {
     var x: Double = 0.5
     var y: Double = 0.5
     var order: Int = 0
+    /// Size on the canvas, relative to the standard piece size.
+    var scale: Double = 1
     var look: Look? = nil
 
-    init(itemID: UUID, x: Double, y: Double, order: Int) {
+    init(itemID: UUID, x: Double, y: Double, order: Int, scale: Double = 1) {
         self.uid = UUID()
         self.itemID = itemID
         self.x = x
         self.y = y
         self.order = order
+        self.scale = scale
     }
 }
 

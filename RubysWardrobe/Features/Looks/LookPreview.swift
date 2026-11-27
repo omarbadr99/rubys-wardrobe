@@ -41,12 +41,12 @@ struct LookPreview: View {
     var body: some View {
         GeometryReader { geo in
             let pieces = look.orderedPieces.filter { items[$0.itemID] != nil }
-            let frame = OutfitFrame(pieces: pieces.map { CGPoint(x: $0.x, y: $0.y) }, space: geo.size, margin: margin)
+            let frame = OutfitFrame(pieces: pieces.map { (CGPoint(x: $0.x, y: $0.y), CGFloat($0.scale)) }, space: geo.size, margin: margin)
             ZStack {
                 ForEach(pieces) { piece in
                     if let item = items[piece.itemID] {
                         StoredImage(file: item.thumbFile)
-                            .frame(width: frame.side, height: frame.side)
+                            .frame(width: frame.side * piece.scale, height: frame.side * piece.scale)
                             .position(frame.point(for: CGPoint(x: piece.x, y: piece.y)))
                     }
                 }
@@ -59,21 +59,22 @@ struct LookPreview: View {
 /// Maps canvas positions (0…1) into a space so the pieces' bounding box,
 /// not the whole canvas, fills it.
 struct OutfitFrame {
-    /// Drawn size of one piece.
+    /// Drawn size of a piece at scale 1.
     let side: CGFloat
     private let scale: CGFloat
     private let center: CGPoint
     private let space: CGSize
 
-    init(pieces: [CGPoint], space: CGSize, margin: CGFloat) {
+    /// Each piece's position (0…1) and its size relative to the standard piece.
+    init(pieces: [(CGPoint, CGFloat)], space: CGSize, margin: CGFloat) {
         self.space = space
         // Work in canvas units: width 1, height 1 / aspect.
         let height = 1 / CanvasMetrics.aspect
         let s = CanvasMetrics.pieceShare
-        let xs = pieces.map(\.x)
-        let ys = pieces.map { $0.y * height }
-        let minX = (xs.min() ?? 0.5) - s / 2, maxX = (xs.max() ?? 0.5) + s / 2
-        let minY = (ys.min() ?? height / 2) - s / 2, maxY = (ys.max() ?? height / 2) + s / 2
+        let lefts = pieces.map { $0.0.x - s * $0.1 / 2 }, rights = pieces.map { $0.0.x + s * $0.1 / 2 }
+        let tops = pieces.map { $0.0.y * height - s * $0.1 / 2 }, bottoms = pieces.map { $0.0.y * height + s * $0.1 / 2 }
+        let minX = lefts.min() ?? 0.5 - s / 2, maxX = rights.max() ?? 0.5 + s / 2
+        let minY = tops.min() ?? height / 2 - s / 2, maxY = bottoms.max() ?? height / 2 + s / 2
         let usableW = max(1, space.width * (1 - 2 * margin))
         let usableH = max(1, space.height * (1 - 2 * margin))
         scale = min(usableW / max(maxX - minX, 0.01), usableH / max(maxY - minY, 0.01))

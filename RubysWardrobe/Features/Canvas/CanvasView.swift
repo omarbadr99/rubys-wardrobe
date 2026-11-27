@@ -25,7 +25,12 @@ struct CanvasView: View {
         var itemID: UUID
         var x: Double
         var y: Double
+        /// Size relative to the standard piece (corner handles or pinch).
+        var scale: Double = 1
     }
+
+    static let minScale = 0.4
+    static let maxScale = 2.6
 
     struct SwapTarget: Identifiable { let id: UUID }
 
@@ -40,7 +45,10 @@ struct CanvasView: View {
     @State private var loaded = false
     @State private var showAdd = false
     @State private var swapTarget: SwapTarget?
-    @State private var detailsItem: Item?
+    /// The piece showing handles and the Replace / Delete bar.
+    @State private var selectedID: UUID?
+    /// Scale when a resize began.
+    @State private var resizeStart: Double?
     @State private var showSave = false
     @State private var saveDetent: PresentationDetent = .medium
     @State private var confirmClose = false
@@ -108,12 +116,6 @@ struct CanvasView: View {
                 .presentationCornerRadius(16)
             }
         }
-        .sheet(item: $detailsItem) { item in
-            PieceDetailsSheet(item: item)
-                .presentationDetents([.medium])
-                .presentationDragIndicator(.visible)
-                .presentationCornerRadius(16)
-        }
         .onChange(of: showSave) { _, open in if open { saveDetent = .medium } }
         .sheet(isPresented: $showSave) {
             SaveLookSheet(
@@ -160,41 +162,116 @@ struct CanvasView: View {
             let size = CanvasMetrics.fit(geo.size)
             let side = size.width * CanvasMetrics.pieceShare
             ZStack {
+                // Tapping empty canvas clears the selection.
+                Color.white.opacity(0.001)
+                    .contentShape(Rectangle())
+                    .onTapGesture { selectedID = nil }
                 if placed.isEmpty {
                     OutfitSilhouette(opacity: 0.07)
+                        .allowsHitTesting(false)
                     Caps("Tap + to add a piece", size: 10, color: Theme.muted)
                         .position(x: size.width / 2, y: size.height * 0.97)
                 }
                 ForEach(placed) { p in
                     if let item = itemsByID[p.itemID] {
                         StoredImage(file: item.thumbFile)
-                            .frame(width: side, height: side)
+                            .frame(width: side * p.scale, height: side * p.scale)
                             .contentShape(Rectangle())
-                            // Gestures and the menu belong to the piece itself, so a
-                            // long press lifts only this piece, not the whole canvas.
-                            .onTapGesture { swapTarget = SwapTarget(id: p.id) }
+                            .onTapGesture { select(p.id) }
                             .gesture(
                                 DragGesture(minimumDistance: 4, coordinateSpace: .named("canvas"))
-                                    .onChanged { value in move(p.id, to: value.location, in: size) }
+                                    .onChanged { value in
+                                        if selectedID != p.id { selectedID = p.id }
+                                        move(p.id, to: value.location, in: size)
+                                    }
                             )
-                            .contentShape(.contextMenuPreview, Rectangle())
-                            .contextMenu {
-                                Button { detailsItem = item } label: { Label("View details", systemImage: "info.circle") }
-                                Button(role: .destructive) { remove(p.id) } label: { Label("Delete", systemImage: "trash") }
-                            } preview: {
-                                StoredImage(file: item.thumbFile)
-                                    .padding(20)
-                                    .frame(width: 240, height: 240)
-                                    .background(Theme.bg)
-                            }
+                            .simultaneousGesture(
+                                MagnifyGesture()
+                                    .onChanged { value in
+                                        if resizeStart == nil { resizeStart = p.scale; selectedID = p.id }
+                                        setScale(p.id, (resizeStart ?? 1) * value.magnification)
+                                    }
+                                    .onEnded { _ in resizeStart = nil }
+                            )
                             .position(x: p.x * size.width, y: p.y * size.height)
                     }
+                }
+                if let p = placed.first(where: { $0.id == selectedID }) {
+                    selection(p, side: side * p.scale, size: size)
                 }
             }
             .frame(width: size.width, height: size.height)
             .coordinateSpace(name: "canvas")
             .frame(width: geo.size.width, height: geo.size.height)
         }
+    }
+
+    /// A hairline frame with four corner handles to resize, and a small bar
+    /// with Replace and Delete above the piece (below it near the top).
+    private func selection(_ p: Placed, side: CGFloat, size: CGSize) -> some View {
+        let center = CGPoint(x: p.x * size.width, y: p.y * size.height)
+        let corners = [CGPoint(x: -1, y: -1), CGPoint(x: 1, y: -1), CGPoint(x: -1, y: 1), CGPoint(x: 1, y: 1)]
+        let barAbove = center.y - side / 2 - 34 > 20
+        let barY = barAbove ? center.y - side / 2 - 30 : center.y + side / 2 + 30
+        let barX = min(max(center.x, 100), size.width - 100)
+        return ZStack {
+            Rectangle()
+                .stroke(Theme.ink.opacity(0.35), lineWidth: 1)
+                .frame(width: side, height: side)
+                .position(center)
+                .allowsHitTesting(false)
+            ForEach(corners.indices, id: \.self) { i in
+                let c = corners[i]
+                Rectangle()
+                    .fill(Color.white)
+                    .overlay(Rectangle().stroke(Theme.ink, lineWidth: 1))
+                    .frame(width: 11, height: 11)
+                    .frame(width: 40, height: 40)
+                    .contentShape(Rectangle())
+                    .gesture(
+                        DragGesture(minimumDistance: 0, coordinateSpace: .named("canvas"))
+                            .onChanged { value in
+                                if resizeStart == nil { resizeStart = p.scale }
+                                let d0 = hypot(value.startLocation.x - center.x, value.startLocation.y - center.y)
+                                let d1 = hypot(value.location.x - center.x, value.location.y - center.y)
+                                guard d0 > 4 else { return }
+                                setScale(p.id, (resizeStart ?? p.scale) * Double(d1 / d0))
+                            }
+                            .onEnded { _ in resizeStart = nil }
+                    )
+                    .position(x: center.x + c.x * side / 2, y: center.y + c.y * side / 2)
+            }
+            HStack(spacing: 0) {
+                Button { swapTarget = SwapTarget(id: p.id) } label: {
+                    Caps("Replace", size: 10, weight: .semibold, color: .white)
+                        .padding(.horizontal, 16)
+                        .frame(height: 36)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                Rectangle().fill(Color.white.opacity(0.25)).frame(width: 1, height: 18)
+                Button { remove(p.id) } label: {
+                    Caps("Delete", size: 10, weight: .semibold, color: Theme.coral)
+                        .padding(.horizontal, 16)
+                        .frame(height: 36)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            .background(Theme.ink)
+            .shadow(color: .black.opacity(0.15), radius: 10, y: 4)
+            .fixedSize()
+            .position(x: barX, y: barY)
+        }
+    }
+
+    private func select(_ id: UUID) {
+        selectedID = selectedID == id ? nil : id
+    }
+
+    private func setScale(_ id: UUID, _ value: Double) {
+        guard let i = placed.firstIndex(where: { $0.id == id }) else { return }
+        placed[i].scale = min(Self.maxScale, max(Self.minScale, value))
     }
 
     private func close() {
@@ -211,7 +288,7 @@ struct CanvasView: View {
         guard !loaded else { return }
         loaded = true
         if let look = editingLook {
-            placed = look.orderedPieces.map { Placed(itemID: $0.itemID, x: $0.x, y: $0.y) }
+            placed = look.orderedPieces.map { Placed(itemID: $0.itemID, x: $0.x, y: $0.y, scale: $0.scale) }
             lookbookID = look.lookbook?.uid
             day = look.day
         } else {
@@ -244,6 +321,7 @@ struct CanvasView: View {
     }
 
     private func remove(_ id: UUID) {
+        if selectedID == id { selectedID = nil }
         withAnimation { placed.removeAll { $0.id == id } }
     }
 
@@ -269,7 +347,7 @@ struct CanvasView: View {
         if editingLook == nil { context.insert(look) }
         for old in look.pieces ?? [] { context.delete(old) }
         look.pieces = placed.enumerated().map { index, p in
-            LookPiece(itemID: p.itemID, x: p.x, y: p.y, order: index)
+            LookPiece(itemID: p.itemID, x: p.x, y: p.y, order: index, scale: p.scale)
         }
         look.day = day?.startOfDay
         var replaced = false
@@ -284,20 +362,5 @@ struct CanvasView: View {
         look.lookbook = lookbookID.flatMap { id in lookbooks.first { $0.uid == id } }
         try? context.save()
         onClose(replaced ? "Look replaced" : (editingLook == nil ? "Look saved" : "Look updated"))
-    }
-}
-
-/// View details from a long-press: the piece and what it is.
-struct PieceDetailsSheet: View {
-    let item: Item
-
-    var body: some View {
-        VStack(spacing: 14) {
-            StoredImage(file: item.thumbFile).frame(height: 200).padding(.top, 24)
-            if !item.brand.isEmpty { Caps(item.brand, size: 11, weight: .medium) }
-            Caps(item.isWishlist ? "\(item.categoryDisplay) · Wishlist" : item.categoryDisplay, size: 9, color: Theme.muted)
-            Spacer()
-        }
-        .frame(maxWidth: .infinity)
     }
 }
