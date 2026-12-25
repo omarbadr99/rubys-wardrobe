@@ -58,3 +58,65 @@ Her pieces are kept.
 - Every push is built and tested on a GitHub macOS runner (`.github/workflows/ios.yml`).
 - The source folders are synchronized groups, so new Swift files are picked up without editing the project.
 - Signing settings live in `Config/Signing.xcconfig`.
+
+## Web app (add it to your Home Screen)
+
+The `web/` folder is the same app as a web app: open it in Safari, tap Share,
+then Add to Home Screen, and it opens full screen like any other app. No
+Xcode, no re-signing every 7 days, and updates arrive by themselves. Each
+person signs in with their email and gets their own wardrobe, saved online.
+
+It uses two free services: **Supabase** (sign-in, the database and the photos)
+and **Cloudflare Pages** (hosting the app). Setup takes about 15 minutes, once.
+
+### 1. Supabase (where her wardrobe is saved)
+1. Go to supabase.com, sign up (free), and create a new project. Pick a
+   region near you and save the database password somewhere safe.
+2. In the project, open **SQL Editor**, click **New query**, paste everything
+   from `web/supabase/schema.sql`, and click **Run**. This creates the tables,
+   the private photo storage and the rules that keep each wardrobe private.
+3. Open **Authentication > Emails > Templates > Magic Link** and replace the
+   message body with:
+   `Your Ruby's Wardrobe code is {{ .Token }}`
+   (the app signs in with a code, because on iPhone a link would open Safari
+   instead of the Home Screen app).
+4. Open **Project Settings > API** and keep the page open: you need the
+   **Project URL** and the **anon public** key in step 2. The anon key is
+   meant to be public; the rules from step 2 protect the data.
+
+Free plan notes: 500 MB of data and 1 GB of photos (roughly 2,000 to 4,000
+pieces). A free project pauses after a week with nobody using it; if that
+happens, open the Supabase dashboard and click Restore. The built-in email
+sender allows only a few sign-in codes per hour, which is fine for a couple
+of people.
+
+### 2. Cloudflare Pages (where the app lives)
+1. Go to dash.cloudflare.com, sign up (free), then **Workers & Pages >
+   Create > Pages > Connect to Git**, and choose this repository.
+2. Settings:
+   - Production branch: `claude/lucid-fermat-cp6jx7` (or `main` later)
+   - Build command: `npm run build`
+   - Build output directory: `dist`
+   - Root directory: `web`
+3. Under **Environment variables**, add:
+   - `VITE_SUPABASE_URL` = the Project URL from Supabase
+   - `VITE_SUPABASE_ANON_KEY` = the anon public key
+4. Save and deploy. You get an address like `rubys-wardrobe.pages.dev`.
+   Every push to the branch updates it.
+
+### 3. On the iPhone
+1. Open the address in **Safari**, sign in with your email and the code.
+2. Tap **Share**, then **Add to Home Screen**.
+3. Open it from the Home Screen icon from now on.
+
+To bring pieces over from the iPhone app: in the iPhone app, open Settings
+and tap Back up now. Then in the web app, open Settings (gear in Looks) and
+choose the files from the newest Wardrobe Backup folder (data.json and the
+images).
+
+Lifting a piece off its background happens on the phone itself (a free
+model, downloaded once, about 40 MB). It takes a few seconds per photo.
+
+### Trying it without an account
+`cd web && npm install && VITE_DEMO=1 npm run dev` runs it with everything
+kept in memory.
