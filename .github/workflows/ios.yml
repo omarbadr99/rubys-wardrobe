@@ -1,8 +1,12 @@
 name: iOS build and tests
 
 on:
+  # The Mac build runs only when the iPhone app changes, not for the web
+  # app or the README.
   push:
+    paths-ignore: ['web/**', 'README.md', '.github/workflows/web.yml']
   pull_request:
+    paths-ignore: ['web/**', 'README.md', '.github/workflows/web.yml']
   workflow_dispatch:
 
 concurrency:
