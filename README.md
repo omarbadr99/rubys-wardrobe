@@ -67,7 +67,7 @@ Xcode, no re-signing every 7 days, and updates arrive by themselves. Each
 person signs in with their email and gets their own wardrobe, saved online.
 
 It uses two free services: **Supabase** (sign-in, the database and the photos)
-and **Cloudflare Pages** (hosting the app). Setup takes about 15 minutes, once.
+and **Vercel** (hosting the app and its link). Setup takes about 15 minutes, once.
 
 ### 1. Supabase (where her wardrobe is saved)
 1. Go to supabase.com, sign up (free), and create a new project. Pick a
@@ -90,19 +90,22 @@ happens, open the Supabase dashboard and click Restore. The built-in email
 sender allows only a few sign-in codes per hour, which is fine for a couple
 of people.
 
-### 2. Cloudflare Pages (where the app lives)
-1. Go to dash.cloudflare.com, sign up (free), then **Workers & Pages >
-   Create > Pages > Connect to Git**, and choose this repository.
-2. Settings:
-   - Production branch: `claude/lucid-fermat-cp6jx7` (or `main` later)
-   - Build command: `npm run build`
-   - Build output directory: `dist`
-   - Root directory: `web`
-3. Under **Environment variables**, add:
+### 2. Vercel (where the app lives, and its link)
+1. Go to vercel.com and sign up with your GitHub account (the free Hobby
+   plan). Click **Add New > Project** and import `omarbadr99/rubys-wardrobe`.
+2. Set **Root Directory** to `web`. Vercel then fills in the rest by itself
+   (Framework Preset: Vite, build command `npm run build`, output `dist`).
+3. Open **Environment Variables** and add, for Production:
    - `VITE_SUPABASE_URL` = the Project URL from Supabase
    - `VITE_SUPABASE_ANON_KEY` = the anon public key
-4. Save and deploy. You get an address like `rubys-wardrobe.pages.dev`.
-   Every push to the branch updates it.
+4. Click **Deploy**.
+5. In the project, open **Settings > Environments > Production** and set the
+   branch to `claude/lucid-fermat-cp6jx7`, then open **Deployments** and click
+   **Redeploy** on the latest one. Without this, Vercel treats the branch as a
+   preview: preview links change on every update and ask for a Vercel login,
+   so Ruby couldn't open them.
+6. Your link is the address shown on the project page, like
+   `rubys-wardrobe.vercel.app`. Every push updates it by itself.
 
 ### 3. On the iPhone
 1. Open the address in **Safari**, sign in with your email and the code.
